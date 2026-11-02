@@ -1,0 +1,87 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * The courses Shula has accepted data for.
+ *
+ * @package    local_shula
+ * @copyright  2026 Shula AI
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace local_shula\service;
+
+/**
+ * Class course_registry
+ *
+ * A course is remembered once Shula accepts a payload for it, and forgotten
+ * when Moodle deletes it. The deletion notice reads this table rather than the
+ * course's LTI activities, because by the time a course is deleted those can
+ * already be gone or orphaned: deleting the tool type, editing its URL or
+ * restoring under another tool name all leave the course looking non-Shula,
+ * with no event. Courses Shula never accepted data for are never named to it.
+ */
+final class course_registry {
+    /** The table name. */
+    public const TABLE = 'local_shula_course';
+
+    /**
+     * Remembers a course Shula has just accepted a payload for.
+     *
+     * @param int $courseid The Moodle course id.
+     * @return void
+     */
+    public static function remember(int $courseid): void {
+        global $DB;
+
+        if ($courseid <= 0 || self::is_known($courseid)) {
+            return;
+        }
+
+        try {
+            $DB->insert_record(self::TABLE, (object)['courseid' => $courseid, 'timecreated' => time()]);
+        } catch (\dml_write_exception $e) {
+            // Two deliveries for the same course can race between the check
+            // and the insert. The unique key keeps one row, which is all this
+            // table needs; anything else is a real failure.
+            if (!self::is_known($courseid)) {
+                throw $e;
+            }
+        }
+    }
+
+    /**
+     * Reports whether Shula has accepted data for a course.
+     *
+     * @param int $courseid The Moodle course id.
+     * @return bool True when the course is remembered.
+     */
+    public static function is_known(int $courseid): bool {
+        global $DB;
+        return $DB->record_exists(self::TABLE, ['courseid' => $courseid]);
+    }
+
+    /**
+     * Forgets a course, once Moodle has deleted it.
+     *
+     * @param int $courseid The Moodle course id.
+     * @return void
+     */
+    public static function forget(int $courseid): void {
+        global $DB;
+        $DB->delete_records(self::TABLE, ['courseid' => $courseid]);
+    }
+}

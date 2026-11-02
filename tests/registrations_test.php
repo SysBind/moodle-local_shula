@@ -1,0 +1,77 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Tests for what the plugin registers with core.
+ *
+ * The chat drawer is gone (decision D3, 2026-11-02): its Live mode framed a
+ * page that throws outside preview mode, and the plugin renders nothing on
+ * Moodle's pages any more. The one hook left is the course deletion notice
+ * . Publication is gone too, and with it the scheduled task
+ * that polled Shula every minute for each course.
+ *
+ * @package    local_shula
+ * @category   test
+ * @copyright  2026 Shula AI
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace local_shula;
+
+use advanced_testcase;
+
+/**
+ * Class registrations_test
+ *
+ * @group local_shula
+ * @coversNothing
+ */
+final class registrations_test extends advanced_testcase {
+    /**
+     * The plugin's only hook callback is the course deletion notice.
+     *
+     * Read from core's hook manager, so it is what Moodle actually dispatches.
+     *
+     * @return void
+     */
+    public function test_the_only_hook_is_the_course_deletion_notice(): void {
+        $ours = [];
+        foreach (\core\hook\manager::get_instance()->get_all_callbacks() as $hook => $callbacks) {
+            foreach ($callbacks as $callback) {
+                if ($callback['component'] === 'local_shula') {
+                    $ours[] = $hook . ' => ' . $callback['callback'];
+                }
+            }
+        }
+
+        $this->assertSame(
+            ['core_course\hook\before_course_deleted => local_shula\hook\course_deletion::before_course_deleted'],
+            $ours
+        );
+    }
+
+    /**
+     * The plugin schedules nothing.
+     *
+     * Its one scheduled task polled Shula for each course's publication manifest
+     * every minute.
+     *
+     * @return void
+     */
+    public function test_the_plugin_schedules_nothing(): void {
+        $this->assertSame([], \core\task\manager::load_default_scheduled_tasks_for_component('local_shula'));
+    }
+}

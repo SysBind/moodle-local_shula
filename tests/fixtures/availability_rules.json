@@ -1,0 +1,68 @@
+{
+  "description": "Each case is an access rule as Moodle stores it ('rule'), the rule as the plugin sends it to Shula ('sent'), the unlock_date the plugin derives from the full rule, and whether Shula may name that date ('shown'). Read by tests/availability_rule_test.php, which pins 'sent' and 'unlock_date', and by Shula's own tests, which post 'rule' and 'sent' through the webhook endpoint and pin 'shown' for both.",
+  "cases": [
+    {
+      "name": "a shown date",
+      "rule": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}], "showc": [true]},
+      "sent": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}], "showc": [true]},
+      "unlock_date": 1781395200,
+      "shown": true
+    },
+    {
+      "name": "a hidden date",
+      "rule": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}], "showc": [false]},
+      "sent": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}], "showc": [false]},
+      "unlock_date": 1781395200,
+      "shown": false
+    },
+    {
+      "name": "a shown date, an email address and a group",
+      "rule": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}, {"type": "profile", "op": "isequalto", "sf": "email", "v": "student@example.com"}, {"type": "group", "id": 4}], "showc": [true, false, true]},
+      "sent": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}, {"type": "profile"}, {"type": "group"}], "showc": [true, false, true]},
+      "unlock_date": 1781395200,
+      "shown": true
+    },
+    {
+      "name": "a custom profile field before two dates, the later one shown",
+      "rule": {"op": "&", "c": [{"type": "profile", "op": "isequalto", "cf": "studentid", "v": "204518873"}, {"type": "date", "d": ">=", "t": 1781308800}, {"type": "date", "d": ">=", "t": 1781395200}], "showc": [false, false, true]},
+      "sent": {"op": "&", "c": [{"type": "profile"}, {"type": "date", "d": ">=", "t": 1781308800}, {"type": "date", "d": ">=", "t": 1781395200}], "showc": [false, false, true]},
+      "unlock_date": 1781395200,
+      "shown": true
+    },
+    {
+      "name": "a date or an email domain",
+      "rule": {"op": "|", "c": [{"type": "date", "d": ">=", "t": 1781395200}, {"type": "profile", "op": "endswith", "sf": "email", "v": "@example.com"}], "show": true},
+      "sent": {"op": "|", "c": [{"type": "date", "d": ">=", "t": 1781395200}, {"type": "profile"}], "show": true},
+      "unlock_date": 1781395200,
+      "shown": false
+    },
+    {
+      "name": "an ID number nested in a group with a date",
+      "rule": {"op": "&", "c": [{"op": "|", "c": [{"type": "profile", "op": "isequalto", "sf": "idnumber", "v": "A-1234"}, {"type": "date", "d": ">=", "t": 1781395200}]}], "showc": [true]},
+      "sent": {"op": "&", "c": [{"op": "|", "c": [{"type": "profile"}, {"type": "date", "d": ">=", "t": 1781395200}]}], "showc": [true]},
+      "unlock_date": 1781395200,
+      "shown": false
+    },
+    {
+      "name": "an until-date, a grade and an activity completion",
+      "rule": {"op": "&", "c": [{"type": "date", "d": "<", "t": 1781395200}, {"type": "grade", "id": 12, "min": 50, "max": 100}, {"type": "completion", "cm": 42, "e": 1}], "showc": [true, true, true]},
+      "sent": {"op": "&", "c": [{"type": "date", "d": "<", "t": 1781395200}, {"type": "grade"}, {"type": "completion"}], "showc": [true, true, true]},
+      "unlock_date": null,
+      "shown": false
+    },
+    {
+      "name": "a shown date and a condition from another plugin",
+      "rule": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}, {"type": "thirdparty", "v": "student@example.com", "label": "Exam group"}], "showc": [true, false]},
+      "sent": {"op": "&", "c": [{"type": "date", "d": ">=", "t": 1781395200}, {"type": "thirdparty"}], "showc": [true, false]},
+      "unlock_date": 1781395200,
+      "shown": true
+    },
+    {
+      "name": "no restriction",
+      "rule": null,
+      "sent": null,
+      "unlock_date": null,
+      "shown": false
+    }
+  ]
+}

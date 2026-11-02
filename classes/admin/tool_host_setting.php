@@ -1,0 +1,64 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Admin setting for the host of the Shula tool.
+ *
+ * @package    local_shula
+ * @copyright  2026 Shula AI
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace local_shula\admin;
+
+/**
+ * A text setting that saves a host, with its port when the tool's URL has one,
+ * or nothing.
+ *
+ * PARAM_HOST refuses a port, which a tool on a development machine has, so
+ * the value is checked by the parser course detection itself reads it with
+ * (\local_shula\service\shula_lti::parse_tool_host()). An empty value is saved
+ * too: it detects no course.
+ */
+class tool_host_setting extends \admin_setting_configtext {
+    /**
+     * Creates the setting.
+     *
+     * @param string $name           The setting's name, plugin/name.
+     * @param string $visiblename    The localised label.
+     * @param string $description    The localised description.
+     * @param string $defaultsetting The default value.
+     */
+    public function __construct($name, $visiblename, $description, $defaultsetting) {
+        parent::__construct($name, $visiblename, $description, $defaultsetting, PARAM_RAW);
+        // A host reads left to right in every language.
+        $this->set_force_ltr(true);
+    }
+
+    /**
+     * Accepts an empty value, or a host with an optional port.
+     *
+     * @param string $data The submitted value.
+     * @return true|string True when the value can be saved, otherwise the error.
+     */
+    public function validate($data) {
+        $data = (string)$data;
+        if ($data === '' || \local_shula\service\shula_lti::parse_tool_host($data) !== null) {
+            return true;
+        }
+        return get_string('lti_identifier_invalid', 'local_shula');
+    }
+}
