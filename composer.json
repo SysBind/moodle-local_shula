@@ -1,0 +1,9 @@
+{
+    "name": "sysbind/moodle-local_shula",
+    "description": "Connects a Moodle site to Shula",
+    "type": "moodle-local",
+    "require": {
+        "moodle/moodle": "~v4.5.15",
+        "moodle/composer-installer": "*"
+    }
+}
