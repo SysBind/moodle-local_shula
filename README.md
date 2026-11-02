@@ -1,5 +1,10 @@
 # Shula AI for Moodle (local_shula)
 
+[![pipeline status](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/pipeline.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
+[![coverage report](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/coverage.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
+[![Latest Release](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/badges/release.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/releases)
+
+
 Connects a Moodle site to Shula, an AI tutor that students and teachers open through an External tool (LTI)
 activity. For each course that uses the Shula tool, the plugin sends Shula the course's structure and
 teacher-provided content whenever they change, so the tutor works from the current material. It changes nothing
