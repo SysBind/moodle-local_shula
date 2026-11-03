@@ -10,7 +10,7 @@ activity. For each course that uses the Shula tool, the plugin sends Shula the c
 teacher-provided content whenever they change, so the tutor works from the current material. It changes nothing
 in Moodle's courses and shows nothing on Moodle's pages.
 
-Requires Moodle 4.5.
+Requires Moodle 5.3+ (also supports Moodle 4.5 LTS).
 
 ---
 
@@ -78,7 +78,7 @@ which students and teachers see, is available in Hebrew, Arabic and English.
 The integration needs credentials both ways: Moodle signs the webhooks it sends with a secret, and Shula needs a
 token to download the files those webhooks refer to.
 
-**Before you start:** a Shula subscription for your institution, Moodle 4.5 with cron running, and site
+**Before you start:** a Shula subscription for your institution, Moodle 5.3+ (or 4.5 LTS) with cron running, and site
 administrator access to enable web services and create a user, a role and a token.
 
 ### Step 1: Install and Configure the Plugin (Webhook Push)

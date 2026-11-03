@@ -34,10 +34,9 @@ require_once($CFG->libdir . '/adminlib.php');
 
 /**
  * Class settings_test
- *
- * @group local_shula
- * @coversNothing
  */
+#[\PHPUnit\Framework\Attributes\CoversNothing]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class settings_test extends advanced_testcase {
     /**
      * Returns one of the plugin's settings, as the settings page builds it.

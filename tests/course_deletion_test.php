@@ -35,12 +35,11 @@ use local_shula\service\payload_builder;
 
 /**
  * Class course_deletion_test
- *
- * @group local_shula
- * @covers \local_shula\hook\course_deletion
- * @covers \local_shula\service\course_registry
- * @covers \local_shula\observer
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\hook\course_deletion::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\course_registry::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class course_deletion_test extends advanced_testcase {
     /** @var string The task class a deletion notice is queued as. */
     private const SEND_WEBHOOK = '\\local_shula\\task\\send_webhook';

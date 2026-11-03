@@ -30,10 +30,9 @@ use local_shula\service\task_dedupe;
 
 /**
  * Class task_dedupe_test
- *
- * @group local_shula
- * @covers \local_shula\service\task_dedupe
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\task_dedupe::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class task_dedupe_test extends advanced_testcase {
     /** @var string The task class the tests queue. */
     private const CLASSNAME = '\\local_shula\\task\\send_webhook';
@@ -54,10 +53,10 @@ final class task_dedupe_test extends advanced_testcase {
     /**
      * An identical task Moodle will still run is pending, failed attempts and all.
      *
-     * @dataProvider live_attempts_provider
      * @param int|null $attemptsavailable The task's remaining attempts.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('live_attempts_provider')]
     public function test_a_task_moodle_will_still_run_is_pending(?int $attemptsavailable): void {
         $this->queue_identical_task($attemptsavailable);
 

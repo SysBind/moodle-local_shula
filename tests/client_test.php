@@ -29,10 +29,9 @@ use advanced_testcase;
 
 /**
  * Tests for the Shula API client.
- *
- * @group local_shula
- * @covers \local_shula\service\client
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\client::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class client_test extends advanced_testcase {
     /**
      * Without a secret nothing is sent.
@@ -67,10 +66,10 @@ final class client_test extends advanced_testcase {
     /**
      * A 2xx is the only response that counts as delivered.
      *
-     * @dataProvider delivered_status_provider
      * @param int $status The HTTP status the stub reports.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('delivered_status_provider')]
     public function test_send_returns_true_only_for_a_2xx(int $status): void {
         $this->resetAfterTest();
         $this->configure_webhook();
@@ -96,10 +95,10 @@ final class client_test extends advanced_testcase {
      * The status is what the tasks branch on: they drop a 4xx and re-throw the
      * rest, so a 3xx or a 5xx is retried and a 4xx is not.
      *
-     * @dataProvider undelivered_status_provider
      * @param int $status The HTTP status the stub reports.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('undelivered_status_provider')]
     public function test_send_throws_webhook_failed_outside_2xx(int $status): void {
         $this->resetAfterTest();
         $this->configure_webhook();

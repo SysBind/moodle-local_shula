@@ -36,10 +36,9 @@ use local_shula\service\payload_builder;
 
 /**
  * Class availability_rule_test
- *
- * @group local_shula
- * @covers \local_shula\service\payload_builder
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\payload_builder::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class availability_rule_test extends advanced_testcase {
     /** @var string The email address the restrictions in the fixture test. */
     private const STUDENT_EMAIL = 'student@example.com';
@@ -74,10 +73,10 @@ final class availability_rule_test extends advanced_testcase {
     /**
      * Each rule goes to Shula as its shape and its dates, exactly.
      *
-     * @dataProvider shared_cases
      * @param array $case The case.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('shared_cases')]
     public function test_a_rule_is_sent_as_its_shape_and_dates(array $case): void {
         $this->assertSame($case['sent'], payload_builder::build_availability_rule(self::stored($case['rule'])));
     }
@@ -88,10 +87,10 @@ final class availability_rule_test extends advanced_testcase {
      * Holds whatever the fixture says, so a case added later cannot pin a
      * leak into place.
      *
-     * @dataProvider shared_cases
      * @param array $case The case.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('shared_cases')]
     public function test_no_condition_sends_more_than_its_type(array $case): void {
         $sent = payload_builder::build_availability_rule(self::stored($case['rule']));
 
@@ -107,10 +106,10 @@ final class availability_rule_test extends advanced_testcase {
     /**
      * unlock_date is still read from the full rule, and finds the same date.
      *
-     * @dataProvider shared_cases
      * @param array $case The case.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('shared_cases')]
     public function test_unlock_date_still_comes_from_the_full_rule(array $case): void {
         $method = new \ReflectionMethod(payload_builder::class, 'extract_unlock_date');
 
@@ -120,10 +119,10 @@ final class availability_rule_test extends advanced_testcase {
     /**
      * A stored value that is not a rule is sent as no rule.
      *
-     * @dataProvider unparseable_rules
      * @param string $stored The availability column.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unparseable_rules')]
     public function test_a_value_that_is_not_a_rule_is_sent_as_none(string $stored): void {
         $this->assertNull(payload_builder::build_availability_rule($stored));
     }

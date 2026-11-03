@@ -34,10 +34,9 @@ require_once($CFG->libdir . '/upgradelib.php');
 
 /**
  * Class services_test
- *
- * @group local_shula
- * @coversNothing
  */
+#[\PHPUnit\Framework\Attributes\CoversNothing]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class services_test extends advanced_testcase {
     /**
      * The plugin installs one web service for Shula's file downloads: enabled,

@@ -43,11 +43,10 @@ require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
 
 /**
  * Class restore_test
- *
- * @group local_shula
- * @covers \local_shula\observer
- * @covers \restore_local_shula_plugin
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\restore_local_shula_plugin::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class restore_test extends advanced_testcase {
     /** @var string The task class a full course sync is queued as. */
     private const BULK_SYNC = '\\local_shula\\task\\bulk_sync';

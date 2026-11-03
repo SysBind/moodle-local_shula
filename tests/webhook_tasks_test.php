@@ -43,13 +43,12 @@ require_once(__DIR__ . '/fixtures/recording_tasks.php');
 
 /**
  * Class webhook_tasks_test
- *
- * @group local_shula
- * @covers \local_shula\task\send_webhook
- * @covers \local_shula\task\send_section_webhook
- * @covers \local_shula\task\bulk_sync
- * @covers \local_shula\service\course_guard
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\task\send_webhook::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\task\send_section_webhook::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\task\bulk_sync::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\course_guard::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class webhook_tasks_test extends advanced_testcase {
     /** @var string The institution id the tasks put in every payload. */
     private const INSTITUTION = 'inst-test';
@@ -99,10 +98,10 @@ final class webhook_tasks_test extends advanced_testcase {
      * until Moodle stopped retrying it, about 34 hours later. A course id is
      * never reused, so there is nothing left to report.
      *
-     * @dataProvider course_event_provider
      * @param string $eventtype The event the task carries.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('course_event_provider')]
     public function test_send_webhook_drops_a_missing_course(string $eventtype): void {
         $task = new recording_send_webhook();
         $task->set_custom_data([
@@ -272,10 +271,10 @@ final class webhook_tasks_test extends advanced_testcase {
     /**
      * A section event for a course that is gone is dropped, not retried.
      *
-     * @dataProvider section_action_provider
      * @param string $action The section action the task carries.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('section_action_provider')]
     public function test_send_section_webhook_drops_a_missing_course(string $action): void {
         $task = new recording_send_section_webhook();
         $task->set_custom_data([
@@ -371,11 +370,11 @@ final class webhook_tasks_test extends advanced_testcase {
     /**
      * A section deletion that fails retryably is still re-thrown for Moodle to retry.
      *
-     * @dataProvider retryable_refusal_provider
      * @param string     $errorcode The client's error code.
      * @param string|int $a         What the client puts in the exception's $a.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('retryable_refusal_provider')]
     public function test_send_section_webhook_rethrows_a_retryable_deletion_failure(string $errorcode, $a): void {
         [$course] = $this->live_course_with_page();
 
@@ -459,10 +458,10 @@ final class webhook_tasks_test extends advanced_testcase {
      *
      * The remembered course is what a later deletion notice is sent for.
      *
-     * @dataProvider task_kind_provider
      * @param string $kind Which task delivers the payload.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('task_kind_provider')]
     public function test_a_delivered_payload_remembers_the_course(string $kind): void {
         [$course] = $this->live_course_with_page();
 
@@ -477,10 +476,10 @@ final class webhook_tasks_test extends advanced_testcase {
      * client::send() returns false without contacting Shula when the webhook
      * endpoint or secret is missing, so Shula holds no data for the course.
      *
-     * @dataProvider task_kind_provider
      * @param string $kind Which task builds the payload.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('task_kind_provider')]
     public function test_an_unsent_payload_does_not_remember_the_course(string $kind): void {
         [$course] = $this->live_course_with_page();
         $task = $this->task_for($kind, $course);
@@ -495,10 +494,10 @@ final class webhook_tasks_test extends advanced_testcase {
     /**
      * A payload Shula refuses remembers nothing.
      *
-     * @dataProvider task_kind_provider
      * @param string $kind Which task delivers the payload.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('task_kind_provider')]
     public function test_a_refused_payload_does_not_remember_the_course(string $kind): void {
         [$course] = $this->live_course_with_page();
         $task = $this->task_for($kind, $course);
@@ -556,11 +555,11 @@ final class webhook_tasks_test extends advanced_testcase {
      * as the string the database returns, and the column may be NULL. This is
      * the only way the 5.x branch runs on 4.5, which has no such column.
      *
-     * @dataProvider deletion_flag_provider
      * @param array $fields   The course record's fields.
      * @param bool  $expected Whether the course reads as marked for deletion.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('deletion_flag_provider')]
     public function test_course_guard_reads_the_deletion_flag(array $fields, bool $expected): void {
         $this->assertSame($expected, course_guard::is_being_deleted((object)$fields));
     }

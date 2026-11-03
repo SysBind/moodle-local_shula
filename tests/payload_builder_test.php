@@ -32,10 +32,9 @@ use advanced_testcase;
  *
  * Checks that the payload never carries students' files, and how the
  * builder reads access rules and the opt-out tag.
- *
- * @group local_shula
- * @covers \local_shula\service\payload_builder
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\payload_builder::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class payload_builder_test extends advanced_testcase {
     /**
      * Modules where students upload files map none of those fileareas.

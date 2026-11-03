@@ -29,10 +29,9 @@ use advanced_testcase;
 
 /**
  * Class packaging_test
- *
- * @group local_shula
- * @coversNothing
  */
+#[\PHPUnit\Framework\Attributes\CoversNothing]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class packaging_test extends advanced_testcase {
     /**
      * The plugin ships English strings only.

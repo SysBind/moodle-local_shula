@@ -35,10 +35,9 @@ use advanced_testcase;
 
 /**
  * Class registrations_test
- *
- * @group local_shula
- * @coversNothing
  */
+#[\PHPUnit\Framework\Attributes\CoversNothing]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class registrations_test extends advanced_testcase {
     /**
      * The plugin's only hook callback is the course deletion notice.

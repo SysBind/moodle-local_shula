@@ -30,10 +30,9 @@ use ReflectionMethod;
 
 /**
  * Tests for the observer's check that a course uses Shula.
- *
- * @group local_shula
- * @covers \local_shula\observer
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class observer_test extends advanced_testcase {
     /**
      * Clears the observer's per-request cache of Shula-active courses.

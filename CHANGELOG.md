@@ -5,6 +5,19 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.1.0] - 2026-11-03
+
+### Added
+
+* Support for Moodle 5.3+ (`MOODLE_503_STABLE`, branch 503) alongside Moodle 4.5 LTS.
+* Spec-Driven Development (SDD) documentation and architecture specifications under `.spec/`.
+
+### Changed
+
+* Raised minimum required Moodle version to `2026100200` (Moodle 5.3 baseline) with supported branches `[405, 503]`.
+* Modernized the full PHPUnit test suite to native PHP 8 attributes (`#[\PHPUnit\Framework\Attributes\CoversClass]`, `#[\PHPUnit\Framework\Attributes\DataProvider]`, `#[\PHPUnit\Framework\Attributes\Group]`), removing deprecated docblock annotations.
+* Enhanced PHPUnit test runner compliance with strict diagnostics (`--fail-on-notice --display-deprecations`).
+
 ## [2.0.0] - 2026-11-02
 
 Upgrading from 1.4.0: re-enter the Shula tool host (Site administration > Plugins > Local plugins > Shula AI).

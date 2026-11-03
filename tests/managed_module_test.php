@@ -38,11 +38,10 @@ use local_shula\service\managed_module;
 
 /**
  * Class managed_module_test
- *
- * @group local_shula
- * @covers \local_shula\observer
- * @covers \local_shula\service\payload_builder
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\payload_builder::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class managed_module_test extends advanced_testcase {
     /** @var \stdClass The course under test. */
     private $course;

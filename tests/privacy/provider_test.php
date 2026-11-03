@@ -49,10 +49,9 @@ require_once(__DIR__ . '/../fixtures/recording_tasks.php');
 
 /**
  * Class provider_test
- *
- * @group local_shula
- * @covers \local_shula\privacy\provider
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\privacy\provider::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class provider_test extends provider_testcase {
     /** @var string The institution id the tasks put in every payload. */
     private const INSTITUTION = 'inst-test';

@@ -39,10 +39,9 @@ require_once($CFG->dirroot . '/local/shula/db/upgradelib.php');
 
 /**
  * Class upgradelib_test
- *
- * @group local_shula
- * @covers ::local_shula_release_published_modules
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_shula_release_published_modules')]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class upgradelib_test extends advanced_testcase {
     /**
      * The published modules are released, and no other override moves.

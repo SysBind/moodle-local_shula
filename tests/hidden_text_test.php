@@ -47,10 +47,9 @@ require_once(__DIR__ . '/fixtures/recording_tasks.php');
 
 /**
  * Class hidden_text_test
- *
- * @group local_shula
- * @covers \local_shula\service\payload_builder
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\payload_builder::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class hidden_text_test extends advanced_testcase {
     /** @var string A page's body. */
     private const PAGE_TEXT = '<p>Every Cauchy sequence of real numbers converges.</p>';

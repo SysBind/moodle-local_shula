@@ -42,11 +42,10 @@ require_once($CFG->libdir . '/adminlib.php');
 
 /**
  * Class shula_lti_test
- *
- * @group local_shula
- * @covers \local_shula\service\shula_lti
- * @covers \local_shula\admin\tool_host_setting
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\shula_lti::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\admin\tool_host_setting::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class shula_lti_test extends advanced_testcase {
     /**
      * Resets the database after every test.
