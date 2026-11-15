@@ -33,6 +33,7 @@ use advanced_testcase;
 use backup;
 use backup_controller;
 use restore_controller;
+use restore_dbops;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -72,10 +73,6 @@ final class restore_test extends advanced_testcase {
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
         set_config('coursebinenable', 1, 'tool_recyclebin');
-
-        // The observer caches each course's Shula check in a static for the
-        // request, and course ids repeat across tests once the database resets.
-        (new \ReflectionProperty(observer::class, 'activecoursecache'))->setValue(null, []);
     }
 
     /**
@@ -138,9 +135,9 @@ final class restore_test extends advanced_testcase {
     /**
      * Restoring the Shula tool itself makes the course Shula's again.
      *
-     * Deleting the tool cached the course as not Shula-active; the restore
-     * must look again, and the bulk sync it queues also ends Shula's deletion
-     * grace for the course.
+     * The course stopped using Shula when the tool was deleted. The restore
+     * brings the tool back, and the bulk sync it queues also ends Shula's
+     * deletion grace for the course.
      *
      * @return void
      */
@@ -313,6 +310,208 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
+     * A Shula course restored as a new course queues one bulk sync of it.
+     *
+     * The restore creates the sections first, and each one fires a section
+     * event while the course has no activity yet, the Shula tool included.
+     * course_restored fires once everything is restored, and must ask then.
+     *
+     * @return void
+     */
+    public function test_a_shula_course_restored_as_a_new_course_queues_one_bulk_sync(): void {
+        $source = $this->shula_course_with_page();
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$source->id);
+        $newid = (int)restore_dbops::create_new_course('Restored', 'restored', $source->category);
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, $newid, backup::TARGET_NEW_COURSE);
+
+        $this->assertTrue($this->is_shula_active($newid), 'The new course must have the Shula tool.');
+        $this->assertSame([['courseid' => $newid]], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * A Shula course restored into a course without the tool queues one bulk
+     * sync of that course.
+     *
+     * @return void
+     */
+    public function test_a_shula_course_restored_into_a_course_without_the_tool_queues_one_bulk_sync(): void {
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->shula_course_with_page()->id);
+        $target = $this->getDataGenerator()->create_course();
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, (int)$target->id);
+
+        $this->assertSame([['courseid' => (int)$target->id]], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * The same restore run asynchronously, in cron, queues one bulk sync.
+     *
+     * @return void
+     */
+    public function test_a_shula_course_restored_asynchronously_queues_one_bulk_sync(): void {
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->shula_course_with_page()->id);
+        $target = $this->getDataGenerator()->create_course();
+        $this->clear_tasks();
+
+        $this->restore_folder_async($folder, (int)$target->id);
+
+        $this->assertSame([['courseid' => (int)$target->id]], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * A Shula course imported into a course without the tool queues one bulk
+     * sync of that course.
+     *
+     * An import is a whole-course backup and restore in import mode, which the
+     * restore hook leaves to course_restored.
+     *
+     * @return void
+     */
+    public function test_a_shula_course_imported_into_a_course_without_the_tool_queues_one_bulk_sync(): void {
+        global $USER;
+
+        $source = $this->shula_course_with_page();
+        $target = $this->getDataGenerator()->create_course();
+        $bc = new backup_controller(
+            backup::TYPE_1COURSE,
+            $source->id,
+            backup::FORMAT_MOODLE,
+            backup::INTERACTIVE_NO,
+            backup::MODE_IMPORT,
+            $USER->id
+        );
+        $backupid = $bc->get_backupid();
+        $bc->execute_plan();
+        $bc->destroy();
+        $this->clear_tasks();
+
+        $this->restore_folder($backupid, (int)$target->id, backup::TARGET_EXISTING_ADDING, backup::MODE_IMPORT);
+
+        $this->assertSame([['courseid' => (int)$target->id]], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * A copy of a Shula course queues one bulk sync of the copy.
+     *
+     * A course copy is a backup and a restore as a new course, run by one
+     * adhoc task in cron.
+     *
+     * @return void
+     */
+    public function test_a_copy_of_a_shula_course_queues_one_bulk_sync_of_the_copy(): void {
+        global $DB;
+
+        $source = $this->shula_course_with_page();
+        $this->clear_tasks();
+
+        \copy_helper::create_copy(\copy_helper::process_formdata((object)[
+            'courseid'  => $source->id,
+            'fullname'  => 'Copy of the Shula course',
+            'shortname' => 'shulacopy',
+            'category'  => $source->category,
+            'visible'   => 1,
+            'startdate' => 0,
+            'enddate'   => 0,
+            'idnumber'  => '',
+            'userdata'  => 0,
+        ]));
+        $copytasks = \core\task\manager::get_adhoc_tasks('\\core\\task\\asynchronous_copy_task');
+        $this->assertCount(1, $copytasks, 'The copy must be queued as one task.');
+        ob_start();
+        try {
+            reset($copytasks)->execute();
+        } finally {
+            ob_end_clean();
+        }
+
+        $copyid = (int)$DB->get_field('course', 'id', ['shortname' => 'shulacopy'], MUST_EXIST);
+        $this->assertTrue($this->is_shula_active($copyid), 'The copy must have the Shula tool.');
+        $this->assertSame([['courseid' => $copyid]], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * A restore that first deletes a Shula course's contents queues one bulk
+     * sync.
+     *
+     * Core deletes the old activities and sections without an event for any of
+     * them, so the bulk sync is also how Shula learns they are gone.
+     *
+     * @return void
+     */
+    public function test_a_restore_that_replaces_a_shula_course_s_contents_queues_one_bulk_sync(): void {
+        global $DB;
+
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->shula_course_with_page()->id);
+        $target = $this->shula_course_with_page();
+        $oldcmids = $DB->get_fieldset_select('course_modules', 'id', 'course = ?', [$target->id]);
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, (int)$target->id, backup::TARGET_EXISTING_DELETING);
+
+        $newcmids = $DB->get_fieldset_select('course_modules', 'id', 'course = ?', [$target->id]);
+        $this->assertNotEmpty($newcmids);
+        $this->assertSame([], array_intersect($oldcmids, $newcmids), 'The restore must replace every activity.');
+        $this->assertSame([['courseid' => (int)$target->id]], $this->queued(self::BULK_SYNC));
+        $this->assertSame([], $this->queued(self::SEND_WEBHOOK), 'No activity is reported one by one.');
+    }
+
+    /**
+     * A course restored as a new course without the Shula tool is reported to
+     * no one.
+     *
+     * @return void
+     */
+    public function test_a_course_without_the_tool_restored_as_a_new_course_queues_nothing(): void {
+        global $DB;
+
+        $source = $this->getDataGenerator()->create_course(['numsections' => 2]);
+        $this->getDataGenerator()->create_module('page', ['course' => $source->id, 'section' => 1]);
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$source->id);
+        $newid = (int)restore_dbops::create_new_course('Restored', 'restored', $source->category);
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, $newid, backup::TARGET_NEW_COURSE);
+
+        $this->assertSame(0, $DB->count_records_select(
+            'task_adhoc',
+            $DB->sql_like('classname', ':cls'),
+            ['cls' => '%local_shula%']
+        ));
+    }
+
+    /**
+     * A bulk sync that is already running does not cover a restore.
+     *
+     * It read the course before the restore added to it. Only a bulk sync
+     * that has not started will send what the restore added.
+     *
+     * @return void
+     */
+    public function test_a_running_bulk_sync_does_not_cover_a_restore(): void {
+        global $DB;
+
+        $course = $this->shula_course();
+        $folder = $this->backup_to_folder(backup::TYPE_1ACTIVITY, (int)$this->other_course_page()->cmid);
+        $this->clear_tasks();
+        $running = new \local_shula\task\bulk_sync();
+        $running->set_custom_data(['courseid' => (int)$course->id]);
+        $runningid = \core\task\manager::queue_adhoc_task($running);
+        $DB->set_field('task_adhoc', 'timestarted', time(), ['id' => $runningid]);
+
+        $this->restore_folder($folder, (int)$course->id);
+
+        $this->assertCount(2, $this->queued(self::BULK_SYNC));
+        $this->assertSame(1, $DB->count_records_select(
+            'task_adhoc',
+            'classname = :cls AND timestarted IS NULL',
+            ['cls' => self::BULK_SYNC]
+        ), 'One bulk sync that has not started must be left to send the restored activity.');
+    }
+
+    /**
      * Duplicate queues no bulk sync; its copy is announced as a new activity.
      *
      * Duplicate is an import-mode backup and restore of one activity, which core
@@ -343,6 +542,17 @@ final class restore_test extends advanced_testcase {
             'course'  => $course->id,
             'toolurl' => 'https://shula-ai.com/lti/launch',
         ]);
+        return $course;
+    }
+
+    /**
+     * Creates a course with a Shula LTI activity and a page in section 1.
+     *
+     * @return \stdClass The course record.
+     */
+    private function shula_course_with_page(): \stdClass {
+        $course = $this->shula_course();
+        $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'section' => 1]);
         return $course;
     }
 
@@ -402,8 +612,7 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
-     * Asks the observer whether a course uses Shula, which caches the answer
-     * for the rest of the request.
+     * Asks the observer whether a course uses Shula.
      *
      * @param int $courseid The course id.
      * @return bool The observer's answer.
@@ -443,24 +652,25 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
-     * Restores an unpacked backup into an existing course, adding to it, with
-     * its output captured.
+     * Restores an unpacked backup into a course, with its output captured.
      *
      * @param string $folder   The unpacked backup's folder.
      * @param int    $courseid The course to restore into.
+     * @param int    $target   The restore target; by default, adding to an
+     *                         existing course.
+     * @param int    $mode     The restore mode; by default, a restore from a
+     *                         backup file.
      * @return void
      */
-    private function restore_folder(string $folder, int $courseid): void {
+    private function restore_folder(
+        string $folder,
+        int $courseid,
+        int $target = backup::TARGET_EXISTING_ADDING,
+        int $mode = backup::MODE_GENERAL
+    ): void {
         global $USER;
 
-        $rc = new restore_controller(
-            $folder,
-            $courseid,
-            backup::INTERACTIVE_NO,
-            backup::MODE_GENERAL,
-            $USER->id,
-            backup::TARGET_EXISTING_ADDING
-        );
+        $rc = new restore_controller($folder, $courseid, backup::INTERACTIVE_NO, $mode, $USER->id, $target);
         ob_start();
         try {
             $rc->execute_precheck();

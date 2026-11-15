@@ -65,9 +65,6 @@ final class managed_module_test extends advanced_testcase {
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_webhook_secret', 'secret', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
-        // The observer caches each course's Shula check in a static for the
-        // request, and course ids repeat across tests once the database resets.
-        (new \ReflectionProperty(observer::class, 'activecoursecache'))->setValue(null, []);
 
         $this->course = $this->getDataGenerator()->create_course();
         $this->getDataGenerator()->create_module('lti', [
