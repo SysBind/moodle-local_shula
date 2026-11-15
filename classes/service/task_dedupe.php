@@ -50,14 +50,22 @@ class task_dedupe {
     /**
      * Reports whether an identical task is already pending.
      *
-     * Only a task Moodle will still run counts. One that has used up its
-     * attempts is never run again, but its row stays until core's failed-task
-     * cleanup, four weeks later; counting it would block every identical task
-     * for that long. The condition is the one core's own task selection uses.
+     * Only a task that has not started and that Moodle will still run counts.
+     *
+     * A running task has already read the state it reports, so it covers
+     * nothing that changes after it started; counting it lost every change
+     * made while an identical task was being sent. Core clears the start time
+     * of a task that failed and waits for its retry, so that one counts again.
+     *
+     * A task that has used up its attempts is never run again, but its row
+     * stays until core's failed-task cleanup, four weeks later; counting it
+     * would block every identical task for that long. Both conditions are the
+     * ones core's own task selection uses.
      *
      * @param string $classname  The fully qualified task class name.
      * @param array  $customdata The custom data the task would carry.
-     * @return bool True when an exact duplicate is queued and will still run.
+     * @return bool True when an exact duplicate is queued, has not started and
+     *              will still run.
      */
     public static function is_pending(string $classname, array $customdata): bool {
         global $DB;
@@ -69,7 +77,7 @@ class task_dedupe {
         return $DB->record_exists_select(
             'task_adhoc',
             'classname = :classname AND ' . $comparison
-                . ' AND (attemptsavailable > 0 OR attemptsavailable IS NULL)',
+                . ' AND timestarted IS NULL AND (attemptsavailable > 0 OR attemptsavailable IS NULL)',
             ['classname' => $classname, 'customdata' => $json]
         );
     }

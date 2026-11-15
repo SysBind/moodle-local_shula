@@ -14,6 +14,14 @@ Semantic Versioning.
   with only its last few sections after each full sync. Every request now carries `all_section_ids`, the ids of
   all the course's sections, and `sync_id`, shared by the requests of one sync. Needs the matching Shula
   release, which retires only a section that list leaves out.
+* A Shula course restored as a new course, copied, or restored or imported into a course without the Shula tool
+  is now sent to Shula. Such a restore asked whether the course used Shula before it had restored the tool, kept
+  that answer for the rest of the request, and queued nothing. A restore that replaces a Shula course's contents
+  was missed the same way, so Shula kept the replaced activities.
+* The plugin asks whether a course uses Shula each time it needs to know. It kept its first answer for the rest
+  of the request, and a cron process is one request for every task it runs.
+* A change made while an identical task was being sent is no longer lost. The duplicate check counted the running
+  task as pending, although it had already read the content it sends, and queued nothing for the change.
 
 ## [2.0.0] - 2026-11-02
 
