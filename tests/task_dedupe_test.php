@@ -33,6 +33,7 @@ use local_shula\service\task_dedupe;
  *
  * @group local_shula
  * @covers \local_shula\service\task_dedupe
+ * @covers \local_shula\observer
  */
 final class task_dedupe_test extends advanced_testcase {
     /** @var string The task class the tests queue. */
@@ -93,6 +94,96 @@ final class task_dedupe_test extends advanced_testcase {
     }
 
     /**
+     * A task that is already running is not pending.
+     *
+     * It has read the state it reports, so a change made after it started is
+     * not in what it sends.
+     *
+     * @return void
+     */
+    public function test_a_running_task_is_not_pending(): void {
+        global $DB;
+
+        $id = $this->queue_identical_task(12);
+        $DB->set_field('task_adhoc', 'timestarted', time(), ['id' => $id]);
+
+        $this->assertFalse(task_dedupe::is_pending(self::CLASSNAME, self::CUSTOMDATA));
+    }
+
+    /**
+     * A task that failed and waits for its retry is pending again.
+     *
+     * The task goes through core's own calls, as cron makes them: core clears
+     * the start time of a failed task, and the retry will read the state anew.
+     *
+     * @return void
+     */
+    public function test_a_failed_task_waiting_for_its_retry_is_pending(): void {
+        $this->queue_identical_task(12);
+
+        $task = \core\task\manager::get_next_adhoc_task(time() + 5);
+        $this->assertInstanceOf(\local_shula\task\send_webhook::class, $task);
+        \core\task\manager::adhoc_task_starting($task);
+        $whilerunning = task_dedupe::is_pending(self::CLASSNAME, self::CUSTOMDATA);
+        \core\task\manager::adhoc_task_failed($task);
+
+        $this->assertFalse($whilerunning, 'A started task is not pending.');
+        $this->assertTrue(task_dedupe::is_pending(self::CLASSNAME, self::CUSTOMDATA));
+    }
+
+    /**
+     * An edit made while an identical task is being sent queues a new task.
+     *
+     * The running task read the activity before the edit. Counting it as
+     * pending queued nothing for the edit, and nothing was left to send it
+     * once the running task completed.
+     *
+     * @return void
+     */
+    public function test_an_edit_during_a_running_identical_task_is_queued(): void {
+        global $DB;
+
+        // Moodle defers non-internal event observers until the surrounding
+        // database transaction commits, and PHPUnit wraps each test in one.
+        $this->preventResetByRollback();
+        $this->setAdminUser();
+        set_config('shula_institution_id', 'inst-uuid', 'local_shula');
+        set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->create_module('lti', [
+            'course'  => $course->id,
+            'toolurl' => 'https://shula-ai.com/lti/launch',
+        ]);
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $cm = get_coursemodule_from_id('page', $page->cmid, 0, false, MUST_EXIST);
+        $DB->delete_records('task_adhoc');
+
+        // The first edit queues one task, and a second edit before cron runs
+        // is covered by it.
+        \core\event\course_module_updated::create_from_cm($cm)->trigger();
+        \core\event\course_module_updated::create_from_cm($cm)->trigger();
+        $this->assertSame(1, $DB->count_records('task_adhoc', ['classname' => self::CLASSNAME]));
+
+        // Cron starts the task, as core\cron does: fetch it, then mark it started.
+        $running = \core\task\manager::get_next_adhoc_task(time() + 5);
+        $this->assertInstanceOf(\local_shula\task\send_webhook::class, $running);
+        try {
+            \core\task\manager::adhoc_task_starting($running);
+
+            // An edit arrives while the task is being sent.
+            \core\event\course_module_updated::create_from_cm($cm)->trigger();
+        } finally {
+            // The task completes: core deletes its row and releases its locks.
+            \core\task\manager::adhoc_task_complete($running);
+        }
+
+        $left = $DB->get_records('task_adhoc', ['classname' => self::CLASSNAME]);
+        $this->assertCount(1, $left, 'One task must be left to send the edit.');
+        $this->assertNull(reset($left)->timestarted);
+        $this->assertNotEquals($running->get_id(), reset($left)->id);
+    }
+
+    /**
      * Nothing queued, nothing pending.
      *
      * @return void
@@ -105,14 +196,15 @@ final class task_dedupe_test extends advanced_testcase {
      * Queues one task identical to the one the tests ask about.
      *
      * @param int|null $attemptsavailable The remaining attempts to give it.
-     * @return void
+     * @return int The queued task's id.
      */
-    private function queue_identical_task(?int $attemptsavailable): void {
+    private function queue_identical_task(?int $attemptsavailable): int {
         global $DB;
 
         $task = new \local_shula\task\send_webhook();
         $task->set_custom_data(self::CUSTOMDATA);
-        $id = \core\task\manager::queue_adhoc_task($task);
+        $id = (int)\core\task\manager::queue_adhoc_task($task);
         $DB->set_field('task_adhoc', 'attemptsavailable', $attemptsavailable, ['id' => $id]);
+        return $id;
     }
 }

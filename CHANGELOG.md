@@ -14,6 +14,8 @@ Semantic Versioning.
   with only its last few sections after each full sync. Every request now carries `all_section_ids`, the ids of
   all the course's sections, and `sync_id`, shared by the requests of one sync. Needs the matching Shula
   release, which retires only a section that list leaves out.
+* A change made while an identical task was being sent is no longer lost. The duplicate check counted the running
+  task as pending, although it had already read the content it sends, and queued nothing for the change.
 
 ## [2.0.0] - 2026-11-02
 
