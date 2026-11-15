@@ -45,7 +45,10 @@ class bulk_sync extends \core\task\adhoc_task {
     /**
      * Executes the bulk synchronization task.
      *
-     * Builds the full course tree and dispatches it to the Shula backend.
+     * Builds the full course tree and dispatches it to the Shula backend, five
+     * sections per request. Every request carries the same sync id and the ids
+     * of all the course's sections, so Shula never reads a section's absence
+     * from one request as its deletion.
      */
     public function execute() {
         $data = $this->get_custom_data();
@@ -71,6 +74,17 @@ class bulk_sync extends \core\task\adhoc_task {
         $allsections = $modinfo->get_section_info_all();
         $sectionchunks = array_chunk($allsections, 5);
 
+        // A request carries five sections, not the course, so Shula cannot tell
+        // a deleted section from one that travels in another request. Every
+        // request therefore names all of the course's sections, and Shula
+        // retires only a section this list leaves out. The sync id ties the
+        // requests of one sync together in Shula's log.
+        $syncid = \core\uuid::generate();
+        $allsectionids = [];
+        foreach ($allsections as $sectioninfo) {
+            $allsectionids[] = (int)$sectioninfo->id;
+        }
+
         mtrace("Shula: Starting paginated bulk sync for course {$courseid} (" . count($allsections) . " sections).");
 
         foreach ($sectionchunks as $chunkindex => $sectionchunk) {
@@ -81,12 +95,14 @@ class bulk_sync extends \core\task\adhoc_task {
             }
 
             $payload = [
-                'event_type'     => 'bulk_sync',
-                'institution_id' => $institutionid,
-                'course'         => $courseitem,
-                'sections'       => $sectionspayload,
-                'chunk_index'    => $chunkindex + 1,
-                'total_chunks'   => count($sectionchunks),
+                'event_type'      => 'bulk_sync',
+                'institution_id'  => $institutionid,
+                'course'          => $courseitem,
+                'sections'        => $sectionspayload,
+                'chunk_index'     => $chunkindex + 1,
+                'total_chunks'    => count($sectionchunks),
+                'sync_id'         => $syncid,
+                'all_section_ids' => $allsectionids,
             ];
 
             try {

@@ -421,7 +421,12 @@ final class webhook_tasks_test extends advanced_testcase {
     }
 
     /**
-     * A bulk sync for a live course sends every section, five per chunk, as before.
+     * A bulk sync for a live course sends every section, five per chunk.
+     *
+     * Every request also names all of the course's sections and shares one sync
+     * id. Shula retires a section only when that list leaves it out, so a
+     * request that carried its own five sections alone would retire the rest
+     * of the course.
      *
      * @return void
      */
@@ -434,24 +439,92 @@ final class webhook_tasks_test extends advanced_testcase {
 
         $modinfo = get_fast_modinfo($course);
         $sections = [];
+        $allsectionids = [];
         foreach ($modinfo->get_section_info_all() as $sectioninfo) {
             $sections[] = payload_builder::build_section_item($sectioninfo, $modinfo, true);
+            $allsectionids[] = (int)$sectioninfo->id;
         }
         $chunks = array_chunk($sections, 5);
         $this->assertCount(2, $chunks, 'Seven sections must span two chunks.');
+        $this->assertCount(7, $allsectionids);
+
+        $this->assertCount(2, $task->sent);
+        $syncid = $task->sent[0]['sync_id'];
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/', $syncid);
 
         $expected = [];
         foreach ($chunks as $index => $chunk) {
             $expected[] = [
-                'event_type'     => 'bulk_sync',
-                'institution_id' => self::INSTITUTION,
-                'course'         => payload_builder::build_course_item($course),
-                'sections'       => $chunk,
-                'chunk_index'    => $index + 1,
-                'total_chunks'   => 2,
+                'event_type'      => 'bulk_sync',
+                'institution_id'  => self::INSTITUTION,
+                'course'          => payload_builder::build_course_item($course),
+                'sections'        => $chunk,
+                'chunk_index'     => $index + 1,
+                'total_chunks'    => 2,
+                'sync_id'         => $syncid,
+                'all_section_ids' => $allsectionids,
             ];
         }
         $this->assertSame($expected, $task->sent);
+    }
+
+    /**
+     * The section list a bulk sync sends is the course's, not the request's.
+     *
+     * Each request's own sections are a subset of the list, the requests
+     * together carry each listed section exactly once, and a section deleted
+     * in Moodle is in neither.
+     *
+     * @return void
+     */
+    public function test_bulk_sync_lists_every_section_in_every_request(): void {
+        global $DB;
+
+        [$course] = $this->live_course_with_page(11);
+        $deleted = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 4], '*', MUST_EXIST);
+        course_delete_section($course, $deleted, true);
+
+        $task = new recording_bulk_sync();
+        $task->set_custom_data(['courseid' => $course->id]);
+        $this->run_task($task);
+
+        $live = array_map('intval', $DB->get_fieldset_select('course_sections', 'id', 'course = ?', [$course->id]));
+        sort($live);
+        $this->assertCount(11, $live);
+        $this->assertNotContains((int)$deleted->id, $live);
+
+        $this->assertCount(3, $task->sent);
+        $carried = [];
+        foreach ($task->sent as $payload) {
+            $listed = $payload['all_section_ids'];
+            sort($listed);
+            $this->assertSame($live, $listed);
+            $this->assertSame($task->sent[0]['sync_id'], $payload['sync_id']);
+            foreach ($payload['sections'] as $section) {
+                $this->assertContains($section['moodle_section_id'], $payload['all_section_ids']);
+                $carried[] = (int)$section['moodle_section_id'];
+            }
+        }
+        sort($carried);
+        $this->assertSame($live, $carried);
+    }
+
+    /**
+     * Two bulk syncs of one course do not share a sync id.
+     *
+     * @return void
+     */
+    public function test_each_bulk_sync_has_its_own_sync_id(): void {
+        [$course] = $this->live_course_with_page();
+
+        $first = new recording_bulk_sync();
+        $first->set_custom_data(['courseid' => $course->id]);
+        $this->run_task($first);
+        $second = new recording_bulk_sync();
+        $second->set_custom_data(['courseid' => $course->id]);
+        $this->run_task($second);
+
+        $this->assertNotSame($first->sent[0]['sync_id'], $second->sent[0]['sync_id']);
     }
 
     /**

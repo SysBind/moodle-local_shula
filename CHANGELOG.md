@@ -5,6 +5,16 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [Unreleased]
+
+### Fixed
+
+* A full course sync no longer makes Shula retire most of a course. The sync is sent five sections per request,
+  and Shula read every section missing from a request as deleted, so a course with five or more topics was left
+  with only its last few sections after each full sync. Every request now carries `all_section_ids`, the ids of
+  all the course's sections, and `sync_id`, shared by the requests of one sync. Needs the matching Shula
+  release, which retires only a section that list leaves out.
+
 ## [2.0.0] - 2026-11-02
 
 Upgrading from 1.4.0: re-enter the Shula tool host (Site administration > Plugins > Local plugins > Shula AI).
