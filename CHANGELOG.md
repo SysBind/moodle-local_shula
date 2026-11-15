@@ -18,6 +18,10 @@ Semantic Versioning.
   is now sent to Shula. Such a restore asked whether the course used Shula before it had restored the tool, kept
   that answer for the rest of the request, and queued nothing. A restore that replaces a Shula course's contents
   was missed the same way, so Shula kept the replaced activities.
+* A restore that deletes a course's contents and brings no Shula tool back now tells Shula the course stopped
+  using it. Core deletes the tool without an event, so Shula kept the old content until the Moodle course was
+  deleted. The notice is the one deleting the tool by hand sends, and goes out only for a course Shula has
+  accepted data for.
 * The plugin asks whether a course uses Shula each time it needs to know. It kept its first answer for the rest
   of the request, and a cron process is one request for every task it runs.
 * A change made while an identical task was being sent is no longer lost. The duplicate check counted the running
