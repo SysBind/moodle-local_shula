@@ -15,7 +15,8 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Tests for the observer's check that a course uses Shula.
+ * Tests for the observer's check that a course uses Shula, and for the notice
+ * it queues when a course stops using it.
  *
  * @package    local_shula
  * @category   test
@@ -26,10 +27,12 @@
 namespace local_shula;
 
 use advanced_testcase;
+use local_shula\service\payload_builder;
 use ReflectionMethod;
 
 /**
- * Tests for the observer's check that a course uses Shula.
+ * Tests for the observer's check that a course uses Shula, and for the notice
+ * it queues when a course stops using it.
  *
  * @group local_shula
  * @covers \local_shula\observer
@@ -98,5 +101,45 @@ final class observer_test extends advanced_testcase {
         // The host itself still matches.
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
         $this->assertTrue($method->invoke(null, $course->id));
+    }
+
+    /**
+     * Deleting a course's last Shula tool queues one notice that the course
+     * stopped using Shula, with the course as it is.
+     *
+     * @return void
+     */
+    public function test_deleting_the_last_shula_tool_queues_one_notice(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/course/lib.php');
+
+        $this->resetAfterTest();
+        // Moodle defers non-internal event observers until the surrounding
+        // database transaction commits, and PHPUnit wraps each test in one.
+        $this->preventResetByRollback();
+        $this->setAdminUser();
+        set_config('shula_institution_id', 'inst-uuid', 'local_shula');
+        set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        $course = $this->getDataGenerator()->create_course();
+        $tool = $this->getDataGenerator()->create_module('lti', [
+            'course'  => $course->id,
+            'toolurl' => 'https://shula-ai.com/lti/launch',
+        ]);
+        $DB->delete_records('task_adhoc');
+
+        course_delete_module($tool->cmid);
+
+        $record = $DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST);
+        $queued = [];
+        foreach ($DB->get_records('task_adhoc', ['classname' => '\\local_shula\\task\\send_webhook'], 'id') as $row) {
+            $queued[] = json_decode($row->customdata, true);
+        }
+        $this->assertSame([[
+            'event_type'  => 'lti_tool_deleted',
+            'courseid'    => (int)$course->id,
+            'cmid'        => null,
+            'modname'     => 'lti',
+            'course_item' => json_decode(json_encode(payload_builder::build_course_item($record)), true),
+        ]], $queued);
     }
 }

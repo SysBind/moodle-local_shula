@@ -33,7 +33,8 @@ Requires Moodle 4.5.
   activities to a Shula course queues one full sync once it has run: an activity or a section restored from a backup
   file, at once or asynchronously, and an activity restored from the course recycle bin. The plugin's restore hook
   (`backup/moodle2/restore_local_shula_plugin.class.php`) does this, as no event reports such activities. A
-  duplicated activity is reported as a new one.
+  duplicated activity is reported as a new one. A restore that deletes a course's contents and brings no Shula tool
+  back tells Shula the course stopped using it, if Shula has received data for the course.
 
 * **Course deletion:** when a course Shula has received data for is deleted, Shula is told, so it can remove its
   copy. Courses Shula never received data for are never named to it.

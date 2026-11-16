@@ -165,8 +165,6 @@ class observer {
      * @param \core\event\course_module_deleted $event The event object.
      */
     public static function course_module_deleted(\core\event\course_module_deleted $event) {
-        global $DB;
-
         // The course_modules row is already gone by now, so the idnumber has to
         // come from the event's own snapshot.
         $snapshot = null;
@@ -186,20 +184,7 @@ class observer {
         if ($modname === 'lti') {
             // The activity deleted here may have been the course's last Shula tool.
             if (!$active) {
-                // The course no longer uses Shula: send the course as it is,
-                // so Shula can identify it.
-                $course = $DB->get_record('course', ['id' => $event->courseid]);
-                $courseitem = $course ? \local_shula\service\payload_builder::build_course_item($course) : null;
-
-                $task = new \local_shula\task\send_webhook();
-                $task->set_custom_data([
-                    'event_type'  => 'lti_tool_deleted',
-                    'courseid'    => $event->courseid,
-                    'cmid'        => null,
-                    'modname'     => 'lti',
-                    'course_item' => $courseitem,
-                ]);
-                \core\task\manager::queue_adhoc_task($task);
+                self::queue_tool_removed_notice((int)$event->courseid);
                 return;
             }
             // Another Shula tool remains in the course: report this deletion
@@ -218,11 +203,86 @@ class observer {
      * Core fires the event once a whole-course restore has finished: a restore
      * as a new course or into an existing one, an import and a course copy. The
      * course may use Shula only since this restore, which restored the tool.
+     * It may also have stopped using Shula because of this restore.
      *
      * @param \core\event\course_restored $event The event object.
      */
     public static function course_restored(\core\event\course_restored $event) {
-        self::sync_restored_course((int)$event->courseid);
+        $courseid = (int)$event->courseid;
+
+        if (self::restore_removed_the_tool($event)) {
+            self::queue_tool_removed_notice($courseid);
+            return;
+        }
+
+        self::sync_restored_course($courseid);
+    }
+
+    /**
+     * Reports whether a restore left a course Shula knows without the Shula tool.
+     *
+     * Only a restore that first deletes the course's contents can do that. Core
+     * deletes them without an event for any activity, the Shula tool included,
+     * and the backup restored afterwards may not carry the tool. The restore's
+     * own event is then the only sign that the course stopped using Shula.
+     *
+     * A course Shula never accepted data for is not reported: there is nothing
+     * to withdraw, and its id is not Shula's to know. The registry cannot tell
+     * whether the tool was still there before the restore, so a course that
+     * lost it earlier is reported again; Shula then restarts its grace period.
+     *
+     * @param \core\event\course_restored $event The restore's event.
+     * @return bool True when the restore deleted the course's contents, Shula
+     *              has accepted data for the course, and the course does not
+     *              use Shula now.
+     */
+    private static function restore_removed_the_tool(\core\event\course_restored $event): bool {
+        global $CFG;
+
+        // The event comes from a restore, which has loaded these; a caller
+        // that builds the event itself may not have.
+        require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
+
+        // Checked for null first: the target "current course, deleting" is 0.
+        $target = $event->other['target'] ?? null;
+        if ($target === null) {
+            return false;
+        }
+        $deleting = [\backup::TARGET_CURRENT_DELETING, \backup::TARGET_EXISTING_DELETING];
+        if (!in_array((int)$target, $deleting, true)) {
+            return false;
+        }
+
+        $courseid = (int)$event->courseid;
+        return \local_shula\service\course_registry::is_known($courseid)
+            && !self::is_shula_active_in_course($courseid);
+    }
+
+    /**
+     * Queues the notice that a course no longer uses Shula.
+     *
+     * The course goes with the notice as it is now, so Shula can identify it.
+     * Shula answers by starting the course's deletion grace period, which the
+     * next bulk sync of the course ends.
+     *
+     * @param int $courseid The course that lost its last Shula tool.
+     * @return void
+     */
+    private static function queue_tool_removed_notice(int $courseid): void {
+        global $DB;
+
+        $course = $DB->get_record('course', ['id' => $courseid]);
+        $courseitem = $course ? \local_shula\service\payload_builder::build_course_item($course) : null;
+
+        $task = new \local_shula\task\send_webhook();
+        $task->set_custom_data([
+            'event_type'  => 'lti_tool_deleted',
+            'courseid'    => $courseid,
+            'cmid'        => null,
+            'modname'     => 'lti',
+            'course_item' => $courseitem,
+        ]);
+        \core\task\manager::queue_adhoc_task($task);
     }
 
     /**

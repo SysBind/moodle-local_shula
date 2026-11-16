@@ -32,6 +32,8 @@ namespace local_shula;
 use advanced_testcase;
 use backup;
 use backup_controller;
+use local_shula\service\course_registry;
+use local_shula\service\payload_builder;
 use restore_controller;
 use restore_dbops;
 
@@ -446,6 +448,9 @@ final class restore_test extends advanced_testcase {
 
         $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->shula_course_with_page()->id);
         $target = $this->shula_course_with_page();
+        // Shula knows the course, and the restore brings the tool back, so no
+        // notice that the course stopped using Shula may go out either.
+        course_registry::remember((int)$target->id);
         $oldcmids = $DB->get_fieldset_select('course_modules', 'id', 'course = ?', [$target->id]);
         $this->clear_tasks();
 
@@ -456,6 +461,107 @@ final class restore_test extends advanced_testcase {
         $this->assertSame([], array_intersect($oldcmids, $newcmids), 'The restore must replace every activity.');
         $this->assertSame([['courseid' => (int)$target->id]], $this->queued(self::BULK_SYNC));
         $this->assertSame([], $this->queued(self::SEND_WEBHOOK), 'No activity is reported one by one.');
+    }
+
+    /**
+     * A restore that deletes a known course's contents and brings no Shula
+     * tool back queues one notice that the course stopped using Shula.
+     *
+     * Core deletes the old activities without an event for any of them, the
+     * Shula tool included, so nothing else tells Shula. The notice is the one
+     * that deleting the tool by hand queues.
+     *
+     * @dataProvider deleting_targets
+     * @param int $target The restore target.
+     * @return void
+     */
+    public function test_a_restore_that_removes_the_tool_from_a_known_course_queues_one_notice(int $target): void {
+        global $DB;
+
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->course_with_page()->id);
+        $course = $this->shula_course_with_page();
+        course_registry::remember((int)$course->id);
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, (int)$course->id, $target);
+
+        $this->assertFalse($this->is_shula_active((int)$course->id), 'The restore must remove the Shula tool.');
+        $record = $DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST);
+        $this->assertSame([[
+            'event_type'  => 'lti_tool_deleted',
+            'courseid'    => (int)$course->id,
+            'cmid'        => null,
+            'modname'     => 'lti',
+            'course_item' => json_decode(json_encode(payload_builder::build_course_item($record)), true),
+        ]], $this->queued(self::SEND_WEBHOOK));
+        $this->assertSame([], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * The two restore targets that delete the course's contents first.
+     *
+     * @return array[] One restore target per case.
+     */
+    public static function deleting_targets(): array {
+        return [
+            'into an existing course' => [backup::TARGET_EXISTING_DELETING],
+            'into the current course' => [backup::TARGET_CURRENT_DELETING],
+        ];
+    }
+
+    /**
+     * The same restore run asynchronously, in cron, queues the notice.
+     *
+     * @return void
+     */
+    public function test_a_restore_that_removes_the_tool_asynchronously_queues_one_notice(): void {
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->course_with_page()->id);
+        $course = $this->shula_course_with_page();
+        course_registry::remember((int)$course->id);
+        $this->clear_tasks();
+
+        $this->restore_folder_async($folder, (int)$course->id, backup::TARGET_EXISTING_DELETING);
+
+        $this->assertFalse($this->is_shula_active((int)$course->id), 'The restore must remove the Shula tool.');
+        $this->assertSame(['lti_tool_deleted'], array_column($this->queued(self::SEND_WEBHOOK), 'event_type'));
+        $this->assertSame([], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
+     * The same restore of a course Shula never accepted data for names the
+     * course to no one.
+     *
+     * @return void
+     */
+    public function test_a_restore_that_removes_the_tool_from_an_unknown_course_queues_nothing(): void {
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->course_with_page()->id);
+        $course = $this->shula_course_with_page();
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, (int)$course->id, backup::TARGET_EXISTING_DELETING);
+
+        $this->assertFalse($this->is_shula_active((int)$course->id), 'The restore must remove the Shula tool.');
+        $this->assertSame(0, $this->count_plugin_tasks());
+    }
+
+    /**
+     * A restore that only adds to a known course without the tool queues
+     * nothing.
+     *
+     * The course lost its tool earlier, and Shula heard of it then. Only a
+     * restore that deletes the course's contents can remove the tool.
+     *
+     * @return void
+     */
+    public function test_a_restore_that_adds_to_a_known_course_without_the_tool_queues_nothing(): void {
+        $folder = $this->backup_to_folder(backup::TYPE_1COURSE, (int)$this->course_with_page()->id);
+        $course = $this->course_with_page();
+        course_registry::remember((int)$course->id);
+        $this->clear_tasks();
+
+        $this->restore_folder($folder, (int)$course->id);
+
+        $this->assertSame(0, $this->count_plugin_tasks());
     }
 
     /**
@@ -554,6 +660,32 @@ final class restore_test extends advanced_testcase {
         $course = $this->shula_course();
         $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'section' => 1]);
         return $course;
+    }
+
+    /**
+     * Creates a course without the Shula tool, with a page in section 1.
+     *
+     * @return \stdClass The course record.
+     */
+    private function course_with_page(): \stdClass {
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'section' => 1]);
+        return $course;
+    }
+
+    /**
+     * Counts the queued tasks of every class of this plugin.
+     *
+     * @return int The number of queued tasks.
+     */
+    private function count_plugin_tasks(): int {
+        global $DB;
+
+        return $DB->count_records_select(
+            'task_adhoc',
+            $DB->sql_like('classname', ':cls'),
+            ['cls' => '%local_shula%']
+        );
     }
 
     /**
@@ -687,9 +819,15 @@ final class restore_test extends advanced_testcase {
      *
      * @param string $folder   The unpacked backup's folder.
      * @param int    $courseid The course to restore into.
+     * @param int    $target   The restore target; by default, adding to an
+     *                         existing course.
      * @return void
      */
-    private function restore_folder_async(string $folder, int $courseid): void {
+    private function restore_folder_async(
+        string $folder,
+        int $courseid,
+        int $target = backup::TARGET_EXISTING_ADDING
+    ): void {
         global $DB, $USER;
 
         $rc = new restore_controller(
@@ -698,7 +836,7 @@ final class restore_test extends advanced_testcase {
             backup::INTERACTIVE_NO,
             backup::MODE_ASYNC,
             $USER->id,
-            backup::TARGET_EXISTING_ADDING
+            $target
         );
         $rc->execute_precheck();
         $restoreid = $rc->get_restoreid();
