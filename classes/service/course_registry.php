@@ -119,4 +119,33 @@ final class course_registry {
         global $DB;
         $DB->set_field(self::TABLE, 'layoutfingerprint', $fingerprint, ['courseid' => $courseid]);
     }
+
+    /**
+     * Lists the known courses whose cache revision is not the one the layout
+     * check last examined.
+     *
+     * One query for the whole site, whatever the number of courses. Every
+     * change to a course raises its cache revision, a move of an activity
+     * included, which fires no event. The comparison is "differs", not
+     * "exceeds", because core can also set a revision back. A course at
+     * revision 0 has never had its cache built and is never listed, the
+     * check's own starting value being 0.
+     *
+     * @param int $limit The most courses to return.
+     * @return \stdClass[] One row per course, oldest registry row first, with
+     *                     the course id under 'courseid', its revision now
+     *                     under 'cacherev', and the fingerprint of the last
+     *                     snapshot Shula accepted, or null, under
+     *                     'layoutfingerprint'.
+     */
+    public static function moved_courses(int $limit): array {
+        global $DB;
+
+        $sql = "SELECT r.id, r.courseid, r.layoutfingerprint, c.cacherev
+                  FROM {" . self::TABLE . "} r
+                  JOIN {course} c ON c.id = r.courseid
+                 WHERE c.cacherev <> r.layoutrevision
+              ORDER BY r.id";
+        return $DB->get_records_sql($sql, [], 0, $limit);
+    }
 }

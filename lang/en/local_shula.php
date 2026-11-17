@@ -39,6 +39,7 @@ $string['privacy:metadata:shula:materials'] = 'Page and label text, activity des
 $string['privacy:metadata:shula:site'] = 'The address of this Moodle site and the institution id Shula assigned to it.';
 $string['privacy:metadata:shula:structure'] = 'Each section\'s id, number, name, summary and visibility, and each activity\'s id, name, type and visibility.';
 $string['task_bulk_sync'] = 'Shula AI: Process Course Bulk Sync';
+$string['task_check_layouts'] = 'Shula AI: Check Course Layouts';
 $string['task_send_section_webhook'] = 'Shula AI: Send Section Webhook';
 $string['task_send_structure_sync'] = 'Shula AI: Send Course Layout';
 $string['task_send_webhook'] = 'Shula AI: Send Individual File Webhook';
