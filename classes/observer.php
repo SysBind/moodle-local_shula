@@ -87,10 +87,12 @@ class observer {
      * tool, and a cron process would keep its answers across every task it
      * runs.
      *
+     * The plugin's tasks ask the same question before they send anything.
+     *
      * @param int $courseid The Moodle course ID.
      * @return bool True if Shula is active, false otherwise.
      */
-    private static function is_shula_active_in_course($courseid) {
+    public static function is_shula_active_in_course($courseid) {
         $identifier = get_config('local_shula', 'shula_lti_identifier');
 
         if (empty($identifier)) {
@@ -131,6 +133,10 @@ class observer {
     /**
      * Observer for course module creation events.
      *
+     * A new activity in a Shula course is reported as one activity. An
+     * External tool is the exception when it may be what makes the course a
+     * Shula course: the whole course is then sent.
+     *
      * @param \core\event\course_module_created $event The event object.
      */
     public static function course_module_created(\core\event\course_module_created $event) {
@@ -140,23 +146,50 @@ class observer {
             return;
         }
 
-        $modname = $event->other['modulename'] ?? '';
-        $active = self::is_shula_active_in_course($event->courseid);
-
-        if ($modname === 'lti') {
-            // The tool created here may be what makes the course use Shula.
-            if ($active) {
-                $task = new \local_shula\task\bulk_sync();
-                $task->set_custom_data(['courseid' => $event->courseid]);
-                \core\task\manager::queue_adhoc_task($task);
-                return;
-            }
-        }
-
-        if (!$active) {
+        if (!self::is_shula_active_in_course($event->courseid)) {
             return;
         }
+
+        $modname = $event->other['modulename'] ?? '';
+        if ($modname === 'lti' && !self::is_a_later_tool($event)) {
+            $task = new \local_shula\task\bulk_sync();
+            $task->set_custom_data(['courseid' => $event->courseid]);
+            \core\task\manager::queue_adhoc_task($task);
+            return;
+        }
+
         self::queue_webhook_task('file_created', $event);
+    }
+
+    /**
+     * Reports whether a new External tool joins a course that is already a
+     * Shula course Shula holds.
+     *
+     * Both must be true: Shula has accepted data for the course, and the
+     * course has a Shula tool other than the one just created. A teacher who
+     * adds a Shula tool to every section then sends one activity each time,
+     * not the whole course.
+     *
+     * The registry alone is not enough. It keeps a course after its last
+     * Shula tool is removed, and Shula then starts to withdraw the course;
+     * only a whole-course sync stops that, so the tool that brings Shula back
+     * must send one.
+     *
+     * @param \core\event\course_module_created $event The creation of an External tool.
+     * @return bool True when the tool is one more activity in a Shula course;
+     *              false when it may be what makes the course one.
+     */
+    private static function is_a_later_tool(\core\event\course_module_created $event): bool {
+        $courseid = (int)$event->courseid;
+        if (!\local_shula\service\course_registry::is_known($courseid)) {
+            return false;
+        }
+
+        return \local_shula\service\shula_lti::course_uses_shula_lti(
+            $courseid,
+            (string)get_config('local_shula', 'shula_lti_identifier'),
+            (int)$event->other['instanceid']
+        );
     }
 
     /**

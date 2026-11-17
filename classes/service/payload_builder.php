@@ -123,39 +123,17 @@ class payload_builder {
             ];
         }
 
-        // The opt-out tag, 'no-shula' unless the admin set another.
-        $targettag = get_config('local_shula', 'shula_opt_out_tag');
-        if (empty($targettag)) {
-            $targettag = 'no-shula';
-        }
-
-        $isoptedout = false;
-        if (class_exists('\core_tag_tag')) {
-            $tags = \core_tag_tag::get_item_tags('core', 'course_modules', $cm->id);
-            foreach ($tags as $tag) {
-                if (strtolower(trim($tag->rawname)) === strtolower(trim($targettag))) {
-                    $isoptedout = true;
-                    break;
-                }
-            }
-        }
-
-        // A module Shula published is recognised by its idnumber prefix, a
-        // compile-time constant, and by nothing else. The opt-out tag above is
-        // compared against a live admin setting, so renaming that setting would
-        // silently release every previously tagged module and feed Shula its own
-        // output. This flag cannot be turned off from the Moodle UI, and it does
-        // not depend on visibility either: a teacher can show a hidden module with
-        // one click.
-        $isshulamanaged = managed_module::is_managed_idnumber($cm->idnumber);
+        $facts = self::build_module_facts($cm);
+        $isoptedout = $facts['ai_restricted'];
+        $isshulamanaged = $facts['shula_managed'];
 
         $moduleitem = [
             'course_module_id'  => (int)$cm->id,
             'instance_id'       => (int)$cm->instance,
             'name'              => $cm->name,
             'modname'           => $cm->modname,
-            'is_visible'        => (int)$cm->visible,
-            'unlock_date'       => self::extract_unlock_date($cm->availability),
+            'is_visible'        => $facts['is_visible'],
+            'unlock_date'       => $facts['unlock_date'],
             'ai_restricted'     => $isoptedout,
             'shula_managed'     => $isshulamanaged,
             'availability_rule' => self::build_availability_rule($cm->availability),
@@ -190,6 +168,56 @@ class payload_builder {
         }
 
         return $moduleitem;
+    }
+
+    /**
+     * Derives what every message naming an activity says about it.
+     *
+     * The activity's own webhook and a layout snapshot both carry these four
+     * facts, and Shula applies them from either. One derivation, so the two
+     * cannot disagree: a snapshot that read the exclusion tag differently
+     * would lift the exclusion in Shula. Nothing here reads the activity's
+     * own record.
+     *
+     * @param \cm_info $cm The course module object from modinfo.
+     * @return array The activity's visibility under 'is_visible', when it
+     *               becomes available under 'unlock_date', whether it carries
+     *               the opt-out tag under 'ai_restricted', and whether Shula
+     *               published it under 'shula_managed'.
+     */
+    public static function build_module_facts($cm): array {
+        // The opt-out tag, 'no-shula' unless the admin set another.
+        $targettag = get_config('local_shula', 'shula_opt_out_tag');
+        if (empty($targettag)) {
+            $targettag = 'no-shula';
+        }
+
+        $isoptedout = false;
+        if (class_exists('\core_tag_tag')) {
+            $tags = \core_tag_tag::get_item_tags('core', 'course_modules', $cm->id);
+            foreach ($tags as $tag) {
+                if (strtolower(trim($tag->rawname)) === strtolower(trim($targettag))) {
+                    $isoptedout = true;
+                    break;
+                }
+            }
+        }
+
+        // A module Shula published is recognised by its idnumber prefix, a
+        // compile-time constant, and by nothing else. The opt-out tag above is
+        // compared against a live admin setting, so renaming that setting would
+        // silently release every previously tagged module and feed Shula its own
+        // output. This flag cannot be turned off from the Moodle UI, and it does
+        // not depend on visibility either: a teacher can show a hidden module with
+        // one click.
+        $isshulamanaged = managed_module::is_managed_idnumber($cm->idnumber);
+
+        return [
+            'is_visible'    => (int)$cm->visible,
+            'unlock_date'   => self::extract_unlock_date($cm->availability),
+            'ai_restricted' => $isoptedout,
+            'shula_managed' => $isshulamanaged,
+        ];
     }
 
     /**

@@ -20,7 +20,15 @@ Requires Moodle 4.5.
   change in a Shula course.
 
 * **Which courses:** a course is a Shula course when one of its External tool activities uses a tool on the
-  configured Shula tool host. Nothing about any other course is sent.
+  configured Shula tool host. Nothing about any other course is sent. The first Shula tool added to a course sends
+  the whole course; a Shula tool added to it later, one per section for example, is sent like any other activity.
+
+* **Moved activities:** Moodle reports no event when an activity is moved to another section or reordered. A
+  scheduled task, *Shula AI: Check Course Layouts*, runs with cron and looks at the Shula courses that changed
+  since its last run. When the place of an activity or a section changed, it has a snapshot of the course's layout
+  sent: every section with its activities in order, and no text or files. While no course changed, a run is one
+  database query and no request. It can be rescheduled under **Site administration > Server > Tasks > Scheduled
+  tasks**; a moved activity reaches Shula within about two runs.
 
 * **Background delivery:** webhooks are sent by adhoc tasks, so **a running Moodle cron is required** (every minute
   is typical). A delivery that gets no response or a server error is retried by Moodle; one Shula refuses as invalid

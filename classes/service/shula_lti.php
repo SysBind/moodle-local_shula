@@ -39,12 +39,19 @@ class shula_lti {
     /**
      * Reports whether one course hosts the configured Shula LTI tool.
      *
-     * @param int    $courseid The Moodle course id.
-     * @param string $setting  The configured tool host, as parse_tool_host() reads it.
+     * One External tool can be left out of the answer, which then says
+     * whether the course hosts the tool apart from that activity. That tells
+     * the tool that makes a course a Shula course from one added to a course
+     * that already is.
+     *
+     * @param int      $courseid         The Moodle course id.
+     * @param string   $setting          The configured tool host, as parse_tool_host() reads it.
+     * @param int|null $exceptinstanceid The id, in the lti table, of an External tool
+     *                                   to leave out; null to leave none out.
      * @return bool True when the tool is present; false also when the setting is
      *              empty or not a host.
      */
-    public static function course_uses_shula_lti(int $courseid, string $setting): bool {
+    public static function course_uses_shula_lti(int $courseid, string $setting, ?int $exceptinstanceid = null): bool {
         global $DB;
 
         $toolhost = self::parse_tool_host($setting);
@@ -58,7 +65,12 @@ class shula_lti {
                   FROM {lti} l
              LEFT JOIN {lti_types} t ON t.id = l.typeid
                  WHERE l.course = :courseid";
-        foreach ($DB->get_records_sql($sql, ['courseid' => $courseid]) as $activity) {
+        $params = ['courseid' => $courseid];
+        if ($exceptinstanceid !== null) {
+            $sql .= " AND l.id <> :exceptinstanceid";
+            $params['exceptinstanceid'] = $exceptinstanceid;
+        }
+        foreach ($DB->get_records_sql($sql, $params) as $activity) {
             foreach ([$activity->baseurl, $activity->toolurl, $activity->securetoolurl] as $url) {
                 if (self::url_is_on_host((string)$url, $toolhost)) {
                     return true;

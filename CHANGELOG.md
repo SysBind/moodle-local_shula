@@ -5,7 +5,21 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
-## [Unreleased]
+## [2.0.1] - 2026-11-17
+
+### Added
+
+* A moved activity now reaches Shula. Moodle reports no event when an activity is moved to another section or
+  reordered, so Shula kept it where it was. A scheduled task, *Shula AI: Check Course Layouts*, runs with cron,
+  looks at the Shula courses that changed since its last run, and has a snapshot of a course's layout sent when
+  the place of an activity or a section in it changed. It makes no request while nothing moved. The upgrade adds
+  two columns to the plugin's table, and the first run after it sends each Shula course's layout once.
+
+### Changed
+
+* A Shula tool added to a course that already has one is sent as one activity. Every External tool added to a
+  Shula course sent the whole course again, so a tool in each section sent it once per section. The first Shula
+  tool in a course, and one that returns to a course whose last one was removed, still send the whole course.
 
 ### Fixed
 
