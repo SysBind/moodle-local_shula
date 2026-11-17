@@ -33,6 +33,10 @@ namespace local_shula\service;
  * already be gone or orphaned: deleting the tool type, editing its URL or
  * restoring under another tool name all leave the course looking non-Shula,
  * with no event. Courses Shula never accepted data for are never named to it.
+ *
+ * Each row also holds what the layout check knows about its course: the cache
+ * revision it last examined, written by the check alone, and the fingerprint
+ * of the last layout snapshot Shula accepted, written by the sender alone.
  */
 final class course_registry {
     /** The table name. */
@@ -52,7 +56,14 @@ final class course_registry {
         }
 
         try {
-            $DB->insert_record(self::TABLE, (object)['courseid' => $courseid, 'timecreated' => time()]);
+            $DB->insert_record(self::TABLE, (object)[
+                'courseid'          => $courseid,
+                'timecreated'       => time(),
+                // The layout check has not examined the course, and Shula
+                // has accepted no layout snapshot for it.
+                'layoutrevision'    => 0,
+                'layoutfingerprint' => null,
+            ]);
         } catch (\dml_write_exception $e) {
             // Two deliveries for the same course can race between the check
             // and the insert. The unique key keeps one row, which is all this
@@ -83,5 +94,29 @@ final class course_registry {
     public static function forget(int $courseid): void {
         global $DB;
         $DB->delete_records(self::TABLE, ['courseid' => $courseid]);
+    }
+
+    /**
+     * Records the cache revision at which the layout check examined a course.
+     *
+     * @param int $courseid The Moodle course id.
+     * @param int $revision The course's cache revision as the check read it.
+     * @return void
+     */
+    public static function set_layout_revision(int $courseid, int $revision): void {
+        global $DB;
+        $DB->set_field(self::TABLE, 'layoutrevision', $revision, ['courseid' => $courseid]);
+    }
+
+    /**
+     * Records the fingerprint of the layout snapshot Shula has just accepted.
+     *
+     * @param int    $courseid    The Moodle course id.
+     * @param string $fingerprint The snapshot's layout fingerprint.
+     * @return void
+     */
+    public static function set_layout_fingerprint(int $courseid, string $fingerprint): void {
+        global $DB;
+        $DB->set_field(self::TABLE, 'layoutfingerprint', $fingerprint, ['courseid' => $courseid]);
     }
 }

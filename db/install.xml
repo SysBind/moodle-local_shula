@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/shula/db" VERSION="20261102" COMMENT="local_shula state: the courses Shula has accepted data for."
+<XMLDB PATH="local/shula/db" VERSION="20261117" COMMENT="local_shula state: the courses Shula has accepted data for."
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
   <TABLES>
-    <TABLE NAME="local_shula_course" COMMENT="One row per Moodle course Shula has accepted data for. Read when the course is deleted, so the deletion notice reaches Shula for these courses and no others; removed with the course.">
+    <TABLE NAME="local_shula_course" COMMENT="One row per Moodle course Shula has accepted data for. Read when the course is deleted, so the deletion notice reaches Shula for these courses and no others, and by the layout check, which keeps its state here; removed with the course.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="FK to course.id"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unix time of the first delivery Shula accepted"/>
+        <FIELD NAME="layoutrevision" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="The course's cache revision as the layout check last examined it; 0 when it has not"/>
+        <FIELD NAME="layoutfingerprint" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="SHA-256 of the layout in the last snapshot Shula accepted; empty when it has accepted none"/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
