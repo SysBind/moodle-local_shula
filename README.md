@@ -48,9 +48,12 @@ Requires Moodle 4.5.
   student a link to `local/shula/media.php` on this site, signed with the webhook secret. The link names one
   student and one video file, and expires after a few hours. The script checks the link, then lets Moodle serve the
   file as that student, so the activity's own access rules apply to every request: a student who can no longer open
-  the activity can no longer play the video. Shula turns this on for a site once the site runs a release of the
-  plugin that has the script. Videos are large and are requested in many parts, so configuring X-Sendfile
-  (`$CFG->xsendfile` in `config.php`) is advised: the web server then sends the bytes instead of PHP.
+  the activity can no longer play the video. When a student asks the tutor about a moment in a video, Shula's
+  server reads one frame at that moment through the same student's link and gives it to the AI model with the
+  question. Moodle checks the student's access for that request as it does for playback, and Shula keeps no copy of
+  the frame. Those requests come from Shula's server address. Shula turns this on for a site once the site runs a
+  release of the plugin that has the script. Videos are large and are requested in many parts, so configuring
+  X-Sendfile (`$CFG->xsendfile` in `config.php`) is advised: the web server then sends the bytes instead of PHP.
 
 * **Course deletion:** when a course Shula has received data for is deleted, Shula is told, so it can remove its
   copy. Courses Shula never received data for are never named to it.
@@ -78,7 +81,8 @@ Requires Moodle 4.5.
   Moodle's own file serving with the student's permissions. A link is refused once it expires, when any of its
   values is changed, when its file was replaced or overwritten after the link was signed, and when the student's
   account is deleted, suspended or not allowed to log in. A refusal is an empty 403 or 404. A link is as good as
-  the student's access to that one video until it expires, so treat it like any link to a course file.
+  the student's access to that one video until it expires, so treat it like any link to a course file. Shula's
+  server uses a student's link the same way to read single frames during a chat (see Video playback above).
 
 * **Opt-out tag:** a teacher can add the configured tag (default `no-shula`) to an activity or resource. Shula then
   receives its name, but none of its text or files.
