@@ -44,6 +44,14 @@ Requires Moodle 4.5.
   duplicated activity is reported as a new one. A restore that deletes a course's contents and brings no Shula tool
   back tells Shula the course stopped using it, if Shula has received data for the course.
 
+* **Video playback:** Shula keeps no copy of a course's videos. To play a lecture in the tutor, Shula gives the
+  student a link to `local/shula/media.php` on this site, signed with the webhook secret. The link names one
+  student and one video file, and expires after a few hours. The script checks the link, then lets Moodle serve the
+  file as that student, so the activity's own access rules apply to every request: a student who can no longer open
+  the activity can no longer play the video. Shula turns this on for a site once the site runs a release of the
+  plugin that has the script. Videos are large and are requested in many parts, so configuring X-Sendfile
+  (`$CFG->xsendfile` in `config.php`) is advised: the web server then sends the bytes instead of PHP.
+
 * **Course deletion:** when a course Shula has received data for is deleted, Shula is told, so it can remove its
   copy. Courses Shula never received data for are never named to it.
 
@@ -65,6 +73,12 @@ Requires Moodle 4.5.
 * **Signed requests:** every webhook is signed with HMAC-SHA256 over its body (`X-Moodle-Signature`). The body
   carries the time it was sent (`sent_at`), and Shula rejects a request outside its time window or one it has
   already received. `X-Signature-Version` names the signing scheme.
+
+* **Signed video links:** `media.php` serves only videos, only from the teacher file areas above, and only through
+  Moodle's own file serving with the student's permissions. A link is refused once it expires, when any of its
+  values is changed, when its file was replaced or overwritten after the link was signed, and when the student's
+  account is deleted, suspended or not allowed to log in. A refusal is an empty 403 or 404. A link is as good as
+  the student's access to that one video until it expires, so treat it like any link to a course file.
 
 * **Opt-out tag:** a teacher can add the configured tag (default `no-shula`) to an activity or resource. Shula then
   receives its name, but none of its text or files.

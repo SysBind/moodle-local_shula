@@ -139,6 +139,7 @@ final class provider_test extends provider_testcase {
         'item.fileurl'       => 'materials',
         'item.mime_type'     => 'materials',
         'item.file_size'     => 'materials',
+        'item.content_hash'  => 'materials',
         'item.time_created'  => 'materials',
         'item.time_modified' => 'materials',
         'item.license'       => 'materials',
