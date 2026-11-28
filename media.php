@@ -45,9 +45,20 @@ require_once($CFG->libdir . '/filelib.php');
 use local_shula\local\media_link;
 use local_shula\local\media_link_refused;
 
-$relativepath = (string)get_file_argument();
+/**
+ * Answers with a status and nothing else, and ends the request.
+ *
+ * @param int $status The HTTP status.
+ * @return never
+ */
+function local_shula_media_refuse(int $status): never {
+    header('Cache-Control: no-store');
+    http_response_code($status);
+    die();
+}
 
 try {
+    $relativepath = (string)get_file_argument();
     $user = media_link::check(
         $relativepath,
         optional_param('u', '', PARAM_RAW),
@@ -57,12 +68,15 @@ try {
         optional_param('s', '', PARAM_RAW)
     );
 } catch (media_link_refused $refused) {
-    http_response_code($refused->getCode());
-    die();
+    local_shula_media_refuse($refused->getCode());
+} catch (\moodle_exception $e) {
+    // A value that is not a single string, for example.
+    local_shula_media_refuse(403);
 }
 
 // Act as the student for this request, as require_user_key_login() does. Enrolments are
-// not synchronised again: a player asks for a video in many requests.
+// read as they stand, without forcing their synchronisation: a player asks for a video in
+// many requests.
 \core\session\manager::write_close();
 enrol_check_plugins($user, false);
 \core\session\manager::set_user($user);
@@ -71,9 +85,10 @@ if (!defined('USER_KEY_LOGIN')) {
 }
 
 try {
+    media_link::require_activity_access($relativepath);
     file_pluginfile($relativepath, 0);
-} catch (\require_login_exception | \required_capability_exception $e) {
-    http_response_code(403);
+} catch (media_link_refused | \require_login_exception | \required_capability_exception $e) {
+    local_shula_media_refuse(403);
 } catch (\moodle_exception $e) {
-    http_response_code(404);
+    local_shula_media_refuse(404);
 }

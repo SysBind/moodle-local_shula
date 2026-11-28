@@ -151,13 +151,35 @@ class media_link {
             throw new media_link_refused(403);
         }
         try {
-            // As a login with a user key does: no deleted, suspended or guest account, and none set to "no login".
+            // As a login with a user key does: no deleted, suspended, unconfirmed or guest account, and none set to "no login".
             \core_user::require_active_user($user, true, true);
         } catch (\moodle_exception $e) {
             throw new media_link_refused(403);
         }
 
         return $user;
+    }
+
+    /**
+     * Checks that the current user may open the activity a path's file belongs to.
+     *
+     * Core's file serving makes the same check, but answers a refusal with a
+     * redirect to the enrolment or login page unless the request asks for a
+     * byte range. Made here first, a refusal is the same empty answer for
+     * every request, and names no course.
+     *
+     * @param string $relativepath The file's path as pluginfile.php takes it, already accepted by check().
+     * @return void
+     * @throws media_link_refused With status 403 when the user may not open the activity.
+     */
+    public static function require_activity_access(string $relativepath): void {
+        $contextid = (int)explode('/', ltrim($relativepath, '/'))[0];
+        try {
+            [, $course, $cm] = get_context_info_array($contextid);
+            require_login($course, false, $cm, false, true);
+        } catch (\moodle_exception $e) {
+            throw new media_link_refused(403);
+        }
     }
 
     /**
