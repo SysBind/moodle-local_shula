@@ -139,4 +139,33 @@ final class payload_builder_test extends advanced_testcase {
         $this->assertTrue($result['ai_restricted']);
         $this->assertEmpty($result['files']);
     }
+
+    /**
+     * File items expose their content hash for signed media links.
+     *
+     * @return void
+     */
+    public function test_file_items_include_content_hash(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $resource = $this->getDataGenerator()->create_module('resource', [
+            'course' => $course->id,
+            'name' => 'Course video',
+        ]);
+        $context = \context_module::instance($resource->cmid);
+        $file = get_file_storage()->create_file_from_string([
+            'contextid' => $context->id,
+            'component' => 'mod_resource',
+            'filearea' => 'content',
+            'itemid' => 0,
+            'filepath' => '/',
+            'filename' => 'video.mp4',
+        ], 'course video bytes');
+
+        $modinfo = get_fast_modinfo($course);
+        $items = \local_shula\service\payload_builder::build_file_items_from_cm($modinfo->get_cm($resource->cmid));
+
+        $this->assertCount(1, $items);
+        $this->assertSame($file->get_contenthash(), $items[0]['content_hash']);
+    }
 }
