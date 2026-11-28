@@ -39,6 +39,9 @@ final class schema_test extends advanced_testcase {
     /** @var int The plugin version before the layout columns. */
     private const VERSION_BEFORE = 2026110300;
 
+    /** @var int The version the upgrade step that adds the columns records. A later release with no database change has no step. */
+    private const VERSION_WITH_COLUMNS = 2026111700;
+
     /** @var string[] The layout columns, in the order the table holds them. */
     private const LAYOUT_COLUMNS = ['layoutrevision', 'layoutfingerprint'];
 
@@ -119,7 +122,7 @@ final class schema_test extends advanced_testcase {
             $this->assertEquals(0, $row->layoutrevision);
             $this->assertNull($row->layoutfingerprint);
             $this->assertEquals(1700000000, $row->timecreated);
-            $this->assertEquals($version, get_config('local_shula', 'version'));
+            $this->assertEquals(self::VERSION_WITH_COLUMNS, get_config('local_shula', 'version'));
         } finally {
             // Leave the test site as it was, whatever happened above.
             foreach (array_reverse($dropped) as $name) {

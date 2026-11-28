@@ -5,6 +5,24 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.2.0] - 2026-11-28
+
+### Added
+
+* Course videos can play inside the Shula tutor without Shula keeping a copy. Shula gives the student a link to
+  `local/shula/media.php` on this site, signed with the webhook secret, naming one student and one video file and
+  expiring after a few hours. The script checks the link, then lets Moodle serve the file as that student, so the
+  activity's own access rules apply to every request. It serves only videos, only from the teacher file areas, and
+  answers every refusal with an empty 403 or 404. Shula turns this on for a site once the site runs this release;
+  until then, and for any video it cannot play in the page, the tutor links to the file in Moodle.
+* Each file sent to Shula now carries `content_hash`, Moodle's hash of the file's content. A signed link is bound
+  to it, so a link stops working when its file is replaced or overwritten.
+
+### Changed
+
+* Videos are large and are requested in many parts, so configuring X-Sendfile (`$CFG->xsendfile` in `config.php`)
+  is advised on a site that uses video playback.
+
 ## [2.0.1] - 2026-11-17
 
 ### Added
