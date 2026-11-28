@@ -215,6 +215,7 @@ final class payload_builder_test extends advanced_testcase {
                         . '/mod_resource/content/' . $stored->itemid . '/' . $stored->filename,
                     'mime_type'     => $stored->mimetype,
                     'file_size'     => (int)$stored->filesize,
+                    'content_hash'  => $stored->contenthash,
                     'time_created'  => (int)$stored->timecreated,
                     'time_modified' => (int)$stored->timemodified,
                     'license'       => $stored->license,

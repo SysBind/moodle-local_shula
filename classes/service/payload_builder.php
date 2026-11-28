@@ -392,6 +392,7 @@ class payload_builder {
                 'fileurl'        => $url->out(false),
                 'mime_type'      => $file->get_mimetype(),
                 'file_size'      => (int)$file->get_filesize(),
+                'content_hash'   => $file->get_contenthash(),
                 'time_created'   => (int)$file->get_timecreated(),
                 'time_modified'  => (int)$file->get_timemodified(),
                 'license'        => $file->get_license(),
