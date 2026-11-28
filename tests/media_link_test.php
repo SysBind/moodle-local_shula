@@ -158,7 +158,7 @@ final class media_link_test extends advanced_testcase {
     }
 
     /**
-     * The signed string and its signature match the vector pinned in Shula's own tests.
+     * The signed string and its signature match the vector Shula signs the same way.
      *
      * @return void
      */
@@ -247,6 +247,59 @@ final class media_link_test extends advanced_testcase {
     public function test_signed_non_numeric_values_are_refused(): void {
         $this->assert_refused(403, $this->link_for($this->video, ['u' => $this->student->id . ' ']));
         $this->assert_refused(403, $this->link_for($this->video, ['e' => '1e10']));
+    }
+
+    /**
+     * A link with a bad signature is refused the same way whether or not its file exists.
+     *
+     * Otherwise the answer would tell anyone which paths hold a file.
+     *
+     * @return void
+     */
+    public function test_bad_signature_does_not_reveal_whether_a_file_exists(): void {
+        $missing = '/' . $this->video->get_contextid() . '/mod_resource/content/0/missing.mp4';
+        foreach ([self::path_of($this->video), $missing, '/1/mod_forum/attachment/0/x.mp4'] as $path) {
+            $link = $this->link_for($this->video, ['path' => $path]);
+            $link['s'] = str_repeat('0', 64);
+            $this->assert_refused(403, $link);
+        }
+    }
+
+    /**
+     * The student named in a link must be able to open the activity the file belongs to.
+     *
+     * @return void
+     */
+    public function test_activity_access_is_required(): void {
+        $path = self::path_of($this->video);
+        $cmid = (int)\context::instance_by_id($this->video->get_contextid())->instanceid;
+        $outsider = $this->getDataGenerator()->create_user();
+
+        $this->setUser($this->student);
+        media_link::require_activity_access($path);
+
+        $this->setUser($outsider);
+        $this->assert_access_refused($path);
+
+        set_coursemodule_visible($cmid, 0);
+        $this->setUser($this->student);
+        $this->assert_access_refused($path);
+    }
+
+    /**
+     * Asserts that the current user is refused the activity of a path, with a 403.
+     *
+     * @param string $path The file's pluginfile.php path.
+     * @return void
+     */
+    private function assert_access_refused(string $path): void {
+        try {
+            media_link::require_activity_access($path);
+        } catch (media_link_refused $refused) {
+            $this->assertSame(403, $refused->getCode());
+            return;
+        }
+        $this->fail('The activity was opened.');
     }
 
     /**
@@ -357,11 +410,12 @@ final class media_link_test extends advanced_testcase {
         $generator = $this->getDataGenerator();
         $suspended = $generator->create_user(['suspended' => 1]);
         $nologin = $generator->create_user(['auth' => 'nologin']);
+        $unconfirmed = $generator->create_user(['confirmed' => 0]);
         $deleted = $generator->create_user();
         delete_user($deleted);
         $missing = (int)$DB->get_field_sql('SELECT MAX(id) FROM {user}') + 1;
 
-        foreach ([$suspended->id, $nologin->id, $deleted->id, guest_user()->id, $missing] as $userid) {
+        foreach ([$suspended->id, $nologin->id, $unconfirmed->id, $deleted->id, guest_user()->id, $missing] as $userid) {
             $this->assert_refused(403, $this->link_for($this->video, ['u' => (string)$userid]));
         }
     }
