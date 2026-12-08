@@ -5,5 +5,10 @@
     "require": {
         "moodle/moodle": "~v4.5.15",
         "moodle/composer-installer": "*"
+    },
+    "config": {
+        "allow-plugins": {
+            "moodle/composer-installer": true
+        }
     }
 }
