@@ -27,7 +27,6 @@
 namespace local_shula;
 
 use advanced_testcase;
-use local_shula\service\payload_builder;
 use ReflectionMethod;
 
 /**
@@ -57,7 +56,6 @@ final class observer_test extends advanced_testcase {
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
 
         $method = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
 
         $this->assertFalse($method->invoke(null, $course->id));
 
@@ -91,11 +89,10 @@ final class observer_test extends advanced_testcase {
         ]);
 
         $method = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
 
         foreach (['%', 'https://shula-ai.com', 'shula-ai.com/lti'] as $stored) {
             set_config('shula_lti_identifier', $stored, 'local_shula');
-            $this->assertFalse($method->invoke(null, $course->id), $stored);
+            $this->assertFalse($method->invoke(null, (int)$course->id), $stored);
         }
 
         // The host itself still matches.
@@ -104,12 +101,13 @@ final class observer_test extends advanced_testcase {
     }
 
     /**
-     * Deleting a course's last Shula tool queues one notice that the course
-     * stopped using Shula, with the course as it is.
+     * Deleting a course's last Shula tool queues one tool check. The task
+     * decides when it runs whether the course stopped using Shula, and then
+     * sends the notice.
      *
      * @return void
      */
-    public function test_deleting_the_last_shula_tool_queues_one_notice(): void {
+    public function test_deleting_the_last_shula_tool_queues_one_check(): void {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/course/lib.php');
 
@@ -120,7 +118,9 @@ final class observer_test extends advanced_testcase {
         $this->setAdminUser();
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
         $course = $this->getDataGenerator()->create_course();
+        \local_shula\service\course_registry::remember((int)$course->id);
         $tool = $this->getDataGenerator()->create_module('lti', [
             'course'  => $course->id,
             'toolurl' => 'https://shula-ai.com/lti/launch',
@@ -129,17 +129,15 @@ final class observer_test extends advanced_testcase {
 
         course_delete_module($tool->cmid);
 
-        $record = $DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST);
         $queued = [];
         foreach ($DB->get_records('task_adhoc', ['classname' => '\\local_shula\\task\\send_webhook'], 'id') as $row) {
             $queued[] = json_decode($row->customdata, true);
         }
         $this->assertSame([[
-            'event_type'  => 'lti_tool_deleted',
-            'courseid'    => (int)$course->id,
-            'cmid'        => null,
-            'modname'     => 'lti',
-            'course_item' => json_decode(json_encode(payload_builder::build_course_item($record)), true),
+            'event_type' => 'lti_tool_check',
+            'courseid'   => (int)$course->id,
+            'cmid'       => (int)$tool->cmid,
+            'modname'    => 'lti',
         ]], $queued);
     }
 }

@@ -57,6 +57,9 @@ final class webhook_tasks_test extends advanced_testcase {
     /** @var string What a task traces when it drops work for a course that is gone. */
     private const DROPPED = '/Shula: course \d+ is gone or being deleted\. Dropping the task\./';
 
+    /** @var int The frozen time, which every payload of a task run directly reports as occurred_at. */
+    private const NOW = 1793664000;
+
     /** @var int The id a section deletion reports; the row is gone by then. */
     private const DELETED_SECTIONID = 777;
 
@@ -72,6 +75,8 @@ final class webhook_tasks_test extends advanced_testcase {
         parent::setUp();
         $this->resetAfterTest();
         set_config('shula_institution_id', self::INSTITUTION, 'local_shula');
+        // A task run directly has no queue row, so occurred_at is the clock's time.
+        $this->mock_clock_with_frozen(self::NOW);
     }
 
     /**
@@ -207,6 +212,7 @@ final class webhook_tasks_test extends advanced_testcase {
             'event_type'     => 'lti_tool_deleted',
             'institution_id' => self::INSTITUTION,
             'course'         => $snapshot,
+            'occurred_at'    => self::NOW,
         ]], $task->sent);
     }
 
@@ -231,6 +237,7 @@ final class webhook_tasks_test extends advanced_testcase {
             'event_type'     => 'course_sync',
             'institution_id' => self::INSTITUTION,
             'course'         => payload_builder::build_course_item($course),
+            'occurred_at'    => self::NOW,
         ]], $task->sent);
     }
 
@@ -265,6 +272,7 @@ final class webhook_tasks_test extends advanced_testcase {
                 false
             ),
             'module'         => payload_builder::build_module_item($cm),
+            'occurred_at'    => self::NOW,
         ]], $task->sent);
     }
 
@@ -330,6 +338,7 @@ final class webhook_tasks_test extends advanced_testcase {
             'course'         => payload_builder::build_course_item($course),
             'cmid'           => $cmid,
             'modname'        => 'page',
+            'occurred_at'    => self::NOW,
         ]], $task->sent);
     }
 
@@ -393,6 +402,7 @@ final class webhook_tasks_test extends advanced_testcase {
             'institution_id' => self::INSTITUTION,
             'course'         => payload_builder::build_course_item($course),
             'section'        => payload_builder::build_section_item($modinfo->get_section_info(1), $modinfo, true),
+            'occurred_at'    => self::NOW,
         ]], $task->sent);
     }
 
@@ -451,6 +461,7 @@ final class webhook_tasks_test extends advanced_testcase {
             'institution_id' => self::INSTITUTION,
             'course'         => payload_builder::build_course_item($course),
             'section_id'     => self::DELETED_SECTIONID,
+            'occurred_at'    => self::NOW,
         ]], $task->sent);
     }
 
@@ -576,6 +587,7 @@ final class webhook_tasks_test extends advanced_testcase {
                 'total_chunks'    => 2,
                 'sync_id'         => $syncid,
                 'all_section_ids' => $allsectionids,
+                'occurred_at'     => self::NOW,
             ];
         }
         $this->assertSame($expected, $task->sent);

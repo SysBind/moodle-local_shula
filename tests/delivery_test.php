@@ -1,0 +1,449 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Tests for the delivery behaviour the webhook tasks share.
+ *
+ * @package    local_shula
+ * @category   test
+ * @copyright  2026 Shula AI
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace local_shula;
+
+use advanced_testcase;
+use local_shula\service\course_registry;
+use local_shula\service\webhook_failed_exception;
+use local_shula\tests\fixtures\quick_lock_send_webhook;
+use local_shula\tests\fixtures\recording_bulk_sync;
+use local_shula\tests\fixtures\recording_send_section_webhook;
+use local_shula\tests\fixtures\recording_send_webhook;
+
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/fixtures/recording_tasks.php');
+
+/**
+ * Locking, coalescing, the event time, the response policy, and the
+ * removal of an External tool activity, as the tasks run them.
+ *
+ * @group local_shula
+ * @covers \local_shula\task\send_webhook
+ * @covers \local_shula\task\send_section_webhook
+ * @covers \local_shula\task\bulk_sync
+ * @covers \local_shula\service\webhook_failed_exception
+ */
+final class delivery_test extends advanced_testcase {
+    /** @var string The Shula tool host the tests configure. */
+    private const HOST = 'shula-ai.com';
+
+    /** @var int The frozen time a task run outside the queue reports. */
+    private const NOW = 1793664000;
+
+    /**
+     * Configures the plugin.
+     *
+     * @return void
+     */
+    protected function setUp(): void {
+        parent::setUp();
+        $this->resetAfterTest();
+        set_config('shula_institution_id', 'inst-test', 'local_shula');
+        set_config('shula_lti_identifier', self::HOST, 'local_shula');
+        $this->mock_clock_with_frozen(self::NOW);
+    }
+
+    /**
+     * A task finding its course locked by another fails normally, sending
+     * nothing, so Moodle retries it later.
+     *
+     * @return void
+     */
+    public function test_a_busy_course_lock_fails_the_task_without_sending(): void {
+        global $CFG;
+        // Postgres advisory locks are re-entrant within one session; row locks
+        // are not, so this one process can hold the lock against itself.
+        $CFG->lock_factory = '\\core\\lock\\db_record_lock_factory';
+        $course = $this->getDataGenerator()->create_course();
+
+        $held = \core\lock\lock_config::get_lock_factory('local_shula')->get_lock('course_' . $course->id, 0);
+        $this->assertNotFalse($held);
+
+        $task = new quick_lock_send_webhook();
+        $task->set_custom_data(['event_type' => 'course_sync', 'courseid' => (int)$course->id,
+            'cmid' => null, 'modname' => null]);
+        try {
+            $this->run_task($task);
+            $this->fail('Expected the busy lock to fail the task.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('course_lock_busy', $e->errorcode);
+        } finally {
+            $held->release();
+        }
+        $this->assertSame([], $task->sent);
+
+        // Released, the lock lets the task through, and the task frees it again.
+        $this->run_task($task);
+        $this->assertCount(1, $task->sent);
+        $again = \core\lock\lock_config::get_lock_factory('local_shula')->get_lock('course_' . $course->id, 0);
+        $this->assertNotFalse($again);
+        $again->release();
+    }
+
+    /**
+     * A 408 or 429 defers the task through core's soft retry, after the delay
+     * Shula asked for, capped at an hour; without one, core's own backoff.
+     *
+     * @dataProvider deferral_provider
+     * @param int      $status     The HTTP status.
+     * @param int|null $retryafter The Retry-After seconds Shula sent.
+     * @param int|null $expected   The soft retry delay the task sets.
+     * @return void
+     */
+    public function test_a_throttled_payload_is_deferred(int $status, ?int $retryafter, ?int $expected): void {
+        $course = $this->getDataGenerator()->create_course();
+
+        foreach ($this->tasks_for($course) as $task) {
+            $task->refusal = new webhook_failed_exception($status, $retryafter);
+            $trace = $this->run_task($task);
+
+            $this->assertCount(1, $task->sent, get_class($task));
+            $this->assertStringContainsString("deferred (HTTP {$status})", $trace);
+            $this->assertSame($expected, $task->get_soft_retry_delay(), get_class($task));
+        }
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * Throttling responses and the delay each one sets.
+     *
+     * @return array Status, Retry-After and expected delay by case name.
+     */
+    public static function deferral_provider(): array {
+        return [
+            '429 with a delay'       => [429, 120, 120],
+            '429 without a delay'    => [429, null, null],
+            '408 with a long delay'  => [408, 86400, 3600],
+            '429 with a zero delay'  => [429, 0, 1],
+        ];
+    }
+
+    /**
+     * A redirect is not followed, and the task is dropped, not retried.
+     *
+     * @return void
+     */
+    public function test_a_redirected_payload_is_dropped(): void {
+        $course = $this->getDataGenerator()->create_course();
+
+        foreach ($this->tasks_for($course) as $task) {
+            $task->refusal = new webhook_failed_exception(301);
+            $trace = $this->run_task($task);
+
+            $this->assertCount(1, $task->sent, get_class($task));
+            $this->assertStringContainsString('redirected (HTTP 301), which is not followed. Dropping the task.', $trace);
+        }
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * A bulk sync stops at the first chunk Shula does not accept.
+     *
+     * @return void
+     */
+    public function test_a_bulk_sync_stops_at_a_refused_chunk(): void {
+        $course = $this->getDataGenerator()->create_course(['numsections' => 9]);
+
+        $task = new recording_bulk_sync();
+        $task->set_custom_data(['courseid' => (int)$course->id]);
+        $task->refusal = new webhook_failed_exception(400);
+        $this->run_task($task);
+
+        $this->assertCount(1, $task->sent);
+    }
+
+    /**
+     * An identical task queued after this one is left the work, unless this
+     * one reports a deletion, which is always sent.
+     *
+     * @dataProvider superseded_provider
+     * @param string $eventtype The event type.
+     * @param bool   $skipped   Whether the older task is skipped.
+     * @return void
+     */
+    public function test_an_older_identical_task_is_superseded(string $eventtype, bool $skipped): void {
+        [$course, $cmid] = $this->course_with_page();
+        $data = ['event_type' => $eventtype, 'cmid' => $cmid, 'courseid' => (int)$course->id, 'modname' => 'page'];
+
+        $older = $this->queued(new recording_send_webhook(), $data);
+        $newer = $this->queued(new recording_send_webhook(), $data);
+
+        $trace = $this->run_task($older);
+        $this->assertSame($skipped ? 0 : 1, count($older->sent));
+        if ($skipped) {
+            $this->assertStringContainsString("a newer identical '{$eventtype}' task", $trace);
+        }
+
+        // The newest one always sends.
+        $this->run_task($newer);
+        $this->assertCount(1, $newer->sent);
+    }
+
+    /**
+     * Event types and whether an older identical task is skipped.
+     *
+     * @return array Event type and skip flag by case name.
+     */
+    public static function superseded_provider(): array {
+        return [
+            'file updated' => ['file_updated', true],
+            'file created' => ['file_created', true],
+            'file deleted' => ['file_deleted', false],
+        ];
+    }
+
+    /**
+     * An older identical section update and bulk sync are superseded too;
+     * a section deletion is not.
+     *
+     * @return void
+     */
+    public function test_older_section_and_bulk_tasks_are_superseded(): void {
+        global $DB;
+        [$course] = $this->course_with_page();
+        $sectionid = (int)$DB->get_field('course_sections', 'id', ['course' => $course->id, 'section' => 1]);
+
+        foreach (['section_updated' => 0, 'section_deleted' => 1] as $action => $sends) {
+            $data = ['courseid' => (int)$course->id, 'sectionid' => $sectionid, 'action' => $action];
+            $older = $this->queued(new recording_send_section_webhook(), $data);
+            $this->queued(new recording_send_section_webhook(), $data);
+            $this->run_task($older);
+            $this->assertCount($sends, $older->sent, $action);
+        }
+
+        $older = $this->queued(new recording_bulk_sync(), ['courseid' => (int)$course->id]);
+        $this->queued(new recording_bulk_sync(), ['courseid' => (int)$course->id]);
+        $this->run_task($older);
+        $this->assertSame([], $older->sent);
+    }
+
+    /**
+     * A queued task reports when it was queued, not when it ran.
+     *
+     * @return void
+     */
+    public function test_a_queued_task_reports_its_queue_time(): void {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course();
+
+        $task = $this->queued(new recording_send_webhook(), ['event_type' => 'course_sync',
+            'courseid' => (int)$course->id, 'cmid' => null, 'modname' => null]);
+        $DB->set_field('task_adhoc', 'timecreated', self::NOW - 600, ['id' => $task->get_id()]);
+
+        $this->run_task($task);
+
+        $this->assertSame(self::NOW - 600, $task->sent[0]['occurred_at']);
+    }
+
+    /**
+     * Removing an External tool activity while another Shula tool remains
+     * reports the activity like any other.
+     *
+     * @return void
+     */
+    public function test_removing_a_tool_while_shula_remains_reports_the_activity(): void {
+        [$course, $cmid] = $this->course_with_page();
+        $this->add_shula_tool($course);
+
+        $task = $this->lti_check($course, $cmid);
+        $this->run_task($task);
+
+        $this->assertCount(1, $task->sent);
+        $this->assertSame('file_deleted', $task->sent[0]['event_type']);
+        $this->assertSame($cmid, $task->sent[0]['cmid']);
+        $this->assertSame('lti', $task->sent[0]['modname']);
+    }
+
+    /**
+     * Without an activity to name, a check in a course still using Shula
+     * sends nothing.
+     *
+     * @return void
+     */
+    public function test_a_check_without_an_activity_in_a_shula_course_sends_nothing(): void {
+        [$course] = $this->course_with_page();
+        $this->add_shula_tool($course);
+
+        $task = $this->lti_check($course, null);
+        $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+    }
+
+    /**
+     * The end of Shula in a course Shula never heard of sends nothing.
+     *
+     * @return void
+     */
+    public function test_ending_shula_in_a_course_shula_never_heard_of_sends_nothing(): void {
+        [$course, $cmid] = $this->course_with_page();
+
+        $task = $this->lti_check($course, $cmid);
+        $trace = $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+        $this->assertStringContainsString('never reached Shula', $trace);
+    }
+
+    /**
+     * The end of Shula in a course Shula holds data for withdraws the course,
+     * and does not remember it again.
+     *
+     * @return void
+     */
+    public function test_ending_shula_in_a_known_course_withdraws_it(): void {
+        [$course, $cmid] = $this->course_with_page();
+        course_registry::remember((int)$course->id);
+
+        $task = $this->lti_check($course, $cmid);
+        $this->run_task($task);
+
+        $this->assertCount(1, $task->sent);
+        $this->assertSame('lti_tool_deleted', $task->sent[0]['event_type']);
+        $this->assertArrayNotHasKey('cmid', $task->sent[0]);
+    }
+
+    /**
+     * Without an institution id, a task sends nothing.
+     *
+     * @return void
+     */
+    public function test_nothing_is_sent_without_an_institution_id(): void {
+        $course = $this->getDataGenerator()->create_course();
+        set_config('shula_institution_id', '', 'local_shula');
+
+        foreach ($this->tasks_for($course) as $task) {
+            $this->run_task($task);
+            $this->assertSame([], $task->sent, get_class($task));
+        }
+    }
+
+    /**
+     * A section event names a section of its own course only.
+     *
+     * @return void
+     */
+    public function test_a_section_of_another_course_is_not_sent(): void {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $other = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $foreign = (int)$DB->get_field('course_sections', 'id', ['course' => $other->id, 'section' => 1]);
+
+        $task = new recording_send_section_webhook();
+        $task->set_custom_data(['courseid' => (int)$course->id, 'sectionid' => $foreign, 'action' => 'section_updated']);
+        $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+    }
+
+    /**
+     * Creates a course with a page in section 1.
+     *
+     * @return array The course record and the page's cmid.
+     */
+    private function course_with_page(): array {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'section' => 1]);
+        return [$DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST), (int)$page->cmid];
+    }
+
+    /**
+     * Adds an External tool activity on the Shula tool host.
+     *
+     * @param \stdClass $course The course.
+     * @return void
+     */
+    private function add_shula_tool(\stdClass $course): void {
+        $this->getDataGenerator()->create_module('lti', [
+            'course' => $course->id,
+            'toolurl' => 'https://' . self::HOST . '/lti/launch',
+        ]);
+    }
+
+    /**
+     * Builds the check queued when an External tool activity is removed.
+     *
+     * @param \stdClass $course The course.
+     * @param int|null  $cmid   The removed activity.
+     * @return recording_send_webhook The task.
+     */
+    private function lti_check(\stdClass $course, ?int $cmid): recording_send_webhook {
+        $task = new recording_send_webhook();
+        $task->set_custom_data(['event_type' => 'lti_tool_check', 'courseid' => (int)$course->id,
+            'cmid' => $cmid, 'modname' => 'lti']);
+        return $task;
+    }
+
+    /**
+     * Builds one task of each kind for a course.
+     *
+     * @param \stdClass $course The course.
+     * @return array The tasks.
+     */
+    private function tasks_for(\stdClass $course): array {
+        global $DB;
+        $webhook = new recording_send_webhook();
+        $webhook->set_custom_data(['event_type' => 'course_sync', 'courseid' => (int)$course->id,
+            'cmid' => null, 'modname' => null]);
+        $section = new recording_send_section_webhook();
+        $section->set_custom_data(['courseid' => (int)$course->id, 'action' => 'section_updated',
+            'sectionid' => (int)$DB->get_field('course_sections', 'id', ['course' => $course->id, 'section' => 0])]);
+        $bulk = new recording_bulk_sync();
+        $bulk->set_custom_data(['courseid' => (int)$course->id]);
+        return [$webhook, $section, $bulk];
+    }
+
+    /**
+     * Queues a task, and gives it the queue id it would run with.
+     *
+     * @param \core\task\adhoc_task $task The recording task.
+     * @param array                 $data Its custom data.
+     * @return \core\task\adhoc_task The task, with its queue id.
+     */
+    private function queued(\core\task\adhoc_task $task, array $data): \core\task\adhoc_task {
+        $task->set_custom_data($data);
+        $task->set_id((int)\core\task\manager::queue_adhoc_task($task));
+        return $task;
+    }
+
+    /**
+     * Runs a task with its trace captured.
+     *
+     * @param \core\task\adhoc_task $task The task.
+     * @return string The trace.
+     */
+    private function run_task(\core\task\adhoc_task $task): string {
+        ob_start();
+        try {
+            $task->execute();
+        } finally {
+            $trace = ob_get_clean();
+        }
+        return $trace;
+    }
+}
