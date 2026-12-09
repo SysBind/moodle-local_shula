@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Input and output shared by the plugin's developer tools.
  *
@@ -23,8 +24,6 @@
  */
 
 namespace local_shula\devtools;
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Class cli_io

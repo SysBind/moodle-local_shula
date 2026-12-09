@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * The line coverage gate for the classes Phase 5 added or changed.
  *
@@ -23,8 +24,6 @@
  */
 
 namespace local_shula\devtools;
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Class coverage_gate
@@ -115,8 +114,8 @@ final class coverage_gate {
      * Finds a plugin file in the report, whatever directory the plugin was
      * installed in.
      *
-     * @param array<string, \SimpleXMLElement> $byfile   The report's files by path.
-     * @param string                          $relative The file, relative to the plugin.
+     * @param array  $byfile   The report's file nodes by path.
+     * @param string $relative The file, relative to the plugin.
      * @return \SimpleXMLElement|null The file's node.
      */
     private static function find(array $byfile, string $relative): ?\SimpleXMLElement {

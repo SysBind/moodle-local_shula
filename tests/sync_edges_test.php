@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Tests for the edges of the sync code Phase 5 changed: unconfigured sites,
  * missing records, retried failures and duplicate events.
@@ -268,8 +269,13 @@ final class sync_edges_test extends advanced_testcase {
 
         set_config('shula_opt_out_tag', '', 'local_shula');
         $page = $this->getDataGenerator()->create_module('page', ['course' => $this->course->id]);
-        \core_tag_tag::set_item_tags('core', 'course_modules', $page->cmid, \context_module::instance($page->cmid),
-            ['no-shula']);
+        \core_tag_tag::set_item_tags(
+            'core',
+            'course_modules',
+            $page->cmid,
+            \context_module::instance($page->cmid),
+            ['no-shula']
+        );
         $module = payload_builder::build_module_item(get_fast_modinfo($this->course->id)->get_cm($page->cmid));
         $this->assertTrue($module['ai_restricted']);
     }

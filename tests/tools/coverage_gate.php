@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Fails when a class Phase 5 added or changed is not fully covered by the
  * PHPUnit suite.

@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Tests for the storage and resolution of the Shula AI settings.
  *
@@ -120,7 +121,9 @@ final class category_state_test extends advanced_testcase {
     public function test_an_unexpected_value_is_ignored(): void {
         set_config('category_state_' . $this->top->id, 'yes', 'local_shula');
         $this->assertNull(category_state::get_explicit($this->top->id));
-        $this->assertDebuggingCalled('local_shula: ignoring the unexpected value of the setting category_state_' . $this->top->id . '.');
+        $this->assertDebuggingCalled(
+            'local_shula: ignoring the unexpected value of the setting category_state_' . $this->top->id . '.'
+        );
     }
 
     /**
