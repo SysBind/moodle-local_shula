@@ -1,7 +1,7 @@
 # Shula AI for Moodle (local_shula)
 
-[![pipeline status](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/pipeline.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![coverage report](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/coverage.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
+[![pipeline status](https://github.com/SysBind/moodle-local_shula/actions/workflows/ci.yml/badge.svg?branch=MOODLE_503_STABLE)](https://github.com/SysBind/moodle-local_shula/actions/workflows/ci.yml?query=branch%3AMOODLE_503_STABLE)
+[![coverage report](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSysBind%2Fmoodle-local_shula%2Fbadges%2Fcoverage-MOODLE_503_STABLE.json)](https://github.com/SysBind/moodle-local_shula/actions/workflows/ci.yml?query=branch%3AMOODLE_503_STABLE)
 [![Latest Release](https://img.shields.io/github/v/release/SysBind/moodle-local_shula)](https://github.com/SysBind/moodle-local_shula/releases)
 
 

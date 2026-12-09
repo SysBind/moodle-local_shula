@@ -1,0 +1,155 @@
+name: Moodle Plugin CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percentage }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 3
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+        with:
+          path: plugin
+          persist-credentials: false
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          ini-values: max_input_vars=5000, opcache.enable_cli=1, opcache.jit=disable
+          coverage: pcov
+
+      - name: Initialise moodle-plugin-ci
+        run: |
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
+          echo "$(cd ci/bin && pwd)" >> "$GITHUB_PATH"
+          echo "$(cd ci/vendor/bin && pwd)" >> "$GITHUB_PATH"
+          sudo locale-gen en_AU.UTF-8
+          echo "NVM_DIR=$HOME/.nvm" >> "$GITHUB_ENV"
+
+      - name: Install moodle-plugin-ci
+        run: moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
+        env:
+          DB: pgsql
+          MOODLE_BRANCH: MOODLE_503_STABLE
+
+      - name: PHP Lint
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phplint
+
+      - name: PHP Mess Detector
+        continue-on-error: true
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpmd
+
+      - name: Moodle Code Checker
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpcs --max-warnings 0
+
+      - name: Moodle PHPDoc Checker
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpdoc --max-warnings 0
+
+      - name: Validating
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci validate
+
+      - name: Check upgrade savepoints
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci savepoints
+
+      - name: Mustache Lint
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci mustache
+
+      - name: Grunt
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci grunt --max-lint-warnings 0
+
+      - name: PHPUnit tests
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpunit --fail-on-warning --coverage-text --coverage-pcov | tee coverage.txt
+
+      - name: Capture coverage percentage
+        id: coverage
+        run: |
+          coverage="$(sed -nE 's/^[[:space:]]*Lines:[[:space:]]*([0-9]+([.][0-9]+)?%).*/\1/p' coverage.txt | tail -n 1)"
+          if [[ ! "$coverage" =~ ^[0-9]+([.][0-9]+)?%$ ]]; then
+            echo "Could not find a PHPUnit Lines coverage percentage in coverage.txt" >&2
+            exit 1
+          fi
+          echo "percentage=$coverage" >> "$GITHUB_OUTPUT"
+
+      - name: Behat features
+        id: behat
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci behat --profile chrome --scss-deprecations
+
+      - name: Upload Behat Faildump
+        if: ${{ failure() && steps.behat.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Behat Faildump
+          path: ${{ github.workspace }}/moodledata/behat_dump
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Mark cancelled jobs as failed
+        if: ${{ cancelled() }}
+        run: exit 1
+
+  publish-coverage:
+    name: Publish coverage badge
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/MOODLE_503_STABLE'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+
+      - name: Create Shields endpoint JSON
+        env:
+          COVERAGE: ${{ needs.test.outputs.coverage }}
+        run: |
+          percentage="${COVERAGE%%%}"
+          color="$(awk -v percentage="$percentage" 'BEGIN { if (percentage >= 80) print "brightgreen"; else if (percentage >= 60) print "yellow"; else print "red" }')"
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s","color":"%s"}\n' "$COVERAGE" "$color" > "$RUNNER_TEMP/coverage-MOODLE_503_STABLE.json"
+
+      - name: Update badges branch
+        run: |
+          badge_worktree="$RUNNER_TEMP/badge-branch"
+          git worktree add --detach "$badge_worktree" HEAD
+          if git -C "$badge_worktree" fetch origin badges; then
+            git -C "$badge_worktree" switch --force-create badges FETCH_HEAD
+          else
+            git -C "$badge_worktree" switch --orphan badges
+            git -C "$badge_worktree" rm -rf -- .
+          fi
+
+          cp "$RUNNER_TEMP/coverage-MOODLE_503_STABLE.json" "$badge_worktree/coverage-MOODLE_503_STABLE.json"
+          git -C "$badge_worktree" config user.name "github-actions[bot]"
+          git -C "$badge_worktree" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$badge_worktree" add coverage-MOODLE_503_STABLE.json
+          if ! git -C "$badge_worktree" diff --cached --quiet; then
+            git -C "$badge_worktree" commit -m "Update Moodle 5.3 coverage badge"
+            git -C "$badge_worktree" push origin badges
+          fi
