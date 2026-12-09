@@ -5,6 +5,40 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.3.0] - 2026-12-10
+
+Phase 5: a per-category Shula AI switch, with course and activity settings under it.
+
+### Added
+
+* A "Shula AI" item in each category's More menu (`local/shula/category.php`, for users with
+  `moodle/category:manage`): inherit from the parent category, enabled, or disabled for the category and
+  everything below it. Disabling asks whether to reset all subcategories (with a confirmation that shows how
+  many settings and courses it reaches) or to disable the category only. Shula AI is off where no category
+  above a course enables it.
+* A "Shula AI" section in the course settings form (`moodle/course:update`) to turn Shula AI off for one
+  course. It is read-only when the course's category is off.
+* A "Shula AI" section in the settings form of supported activities (`moodle/course:manageactivities`) to
+  exclude one activity from Shula AI. Its existing data at Shula is kept; it is no longer updated.
+* Course state messages to Shula (`course_enabled` / `course_disabled`), sent when a change reaches a course
+  that uses the Shula tool, so Shula can refuse launches from a course where it is off.
+* `shula_enabled` on every course item, and a stub `{cmid, modname, shula_excluded: true}` in place of an
+  excluded activity in section and bulk payloads.
+* Fourteen events in the site logs for every change and view of these settings and for each state message.
+* Ad hoc tasks `category_resync` (brings a category's courses up to date, in batches) and
+  `send_course_state`.
+
+### Changed
+
+* Course, section, file and bulk sync tasks are dropped at run time for a course where Shula AI is off, and
+  for an excluded activity. Deletion notices are still sent.
+* A course moved to another category is brought up to date with its new category's setting.
+
+### Upgrade notes
+
+* No database change. Settings are stored in the plugin's configuration. After upgrading, Shula AI is off
+  until an administrator enables it on a category (for example the top-level categories).
+
 ## [2.0.0] - 2026-11-02
 
 Upgrading from 1.4.0: re-enter the Shula tool host (Site administration > Plugins > Local plugins > Shula AI).
