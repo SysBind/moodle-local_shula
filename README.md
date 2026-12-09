@@ -1,7 +1,7 @@
 # Shula AI for Moodle (local_shula)
 
-[![Moodle plugin CI](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml/badge.svg)](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/sysbind/moodle-local_shula)](https://github.com/sysbind/moodle-local_shula/releases/latest)
+[![Moodle plugin CI (MOODLE_405_STABLE)](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml/badge.svg?branch=MOODLE_405_STABLE)](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml?query=branch%3AMOODLE_405_STABLE)
+[![Latest Release (MOODLE_405_STABLE)](https://img.shields.io/github/v/release/sysbind/moodle-local_shula?filter=MOODLE_405_STABLE-v*&sort=date&display_name=tag)](https://github.com/sysbind/moodle-local_shula/releases?q=tag%3AMOODLE_405_STABLE-v+draft%3Afalse+prerelease%3Afalse)
 
 [Source code](https://github.com/sysbind/moodle-local_shula) · [Report issues](https://github.com/sysbind/moodle-local_shula/issues) · [License](LICENSE)
 

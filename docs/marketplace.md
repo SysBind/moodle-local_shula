@@ -26,6 +26,25 @@ The README is the proposed source for the Marketplace description. Keep the expl
 5. **Confirm intellectual-property rights and legal details.** The submitter must have rights to all submitted code and screenshots and accept the Marketplace provider terms. Confirm the provider's privacy/service terms and any institutional or data-processing links before filling in the listing.
 6. **Complete the Marketplace listing and publish it.** The account owner must choose the final free/paid classification, submit the ZIP and listing information, pass Marketplace's archive validation and Moodle plugin CI checks, respond to review requests, and publish the listing after approval.
 
+## Branch-specific badges and release tags
+
+Each `MOODLE_XXX_STABLE` branch must use its own exact branch name in both README badge images and their links.
+When preparing another maintenance branch, update all four URLs together rather than copying the badges unchanged.
+For example, `MOODLE_503_STABLE` uses that branch for CI and the `MOODLE_503_STABLE-v*` release-tag filter.
+
+The [Shields release badge](https://shields.io/badges/git-hub-release) filters tag names, not Git branch ancestry.
+Name release tags `<branch>-v<plugin-version>` and create them on the corresponding branch's reviewed release commit.
+For this branch and release:
+
+```sh
+git switch MOODLE_405_STABLE
+git tag -a MOODLE_405_STABLE-v2.0.1 -m "Shula 2.0.1 for Moodle 4.5"
+```
+
+Publish a non-prerelease GitHub release from that existing tag. The badge selects the latest matching release by
+date, and its link lists only matching published, non-prerelease tags. Unprefixed tags and other branches' tags
+are intentionally excluded; until a matching release is published, the badge will not display a release.
+
 ## Release archive
 
 Create the ZIP from the release commit or tag so the archive matches the reviewed source. Run this from the release commit; `HEAD` must contain the reviewed version. The root must be a single `shula/` directory, which Moodle installs as `local/shula`:
