@@ -140,4 +140,25 @@ final class payload_builder_test extends advanced_testcase {
         $this->assertTrue($result['ai_restricted']);
         $this->assertEmpty($result['files']);
     }
+
+    /**
+     * The deletion item names the course and nothing else, with defaults for
+     * a record missing the optional fields.
+     *
+     * @return void
+     */
+    public function test_the_deletion_item_names_the_course_only(): void {
+        $full = (object)['id' => '7', 'shortname' => 'BIO1', 'idnumber' => 'B-1', 'category' => '3',
+            'fullname' => 'Biology', 'summary' => 'Not sent'];
+        $this->assertSame(
+            ['moodle_course_id' => 7, 'shortname' => 'BIO1', 'idnumber' => 'B-1', 'categoryid' => 3],
+            \local_shula\service\payload_builder::build_deletion_item($full)
+        );
+
+        $bare = (object)['id' => 8];
+        $this->assertSame(
+            ['moodle_course_id' => 8, 'shortname' => '', 'idnumber' => '', 'categoryid' => 0],
+            \local_shula\service\payload_builder::build_deletion_item($bare)
+        );
+    }
 }

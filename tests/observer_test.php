@@ -91,4 +91,41 @@ final class observer_test extends advanced_testcase {
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
         $this->assertTrue($method->invoke(null, (int)$course->id));
     }
+
+    /**
+     * The module and course checks answer false for what they cannot look
+     * up: no module id, no course id, no tool host, and a deletion event read
+     * back from the log, which carries no snapshot.
+     *
+     * @return void
+     */
+    public function test_the_checks_answer_false_for_what_they_cannot_look_up(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->create_module('lti', [
+            'course' => $course->id,
+            'toolurl' => 'https://shula-ai.com/lti/launch',
+        ]);
+        $active = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
+        $managed = new ReflectionMethod(\local_shula\observer::class, 'is_shula_managed_module');
+        $wasmanaged = new ReflectionMethod(\local_shula\observer::class, 'was_shula_managed_module');
+
+        $this->assertFalse($managed->invoke(null, 0));
+
+        set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        $this->assertTrue($active->invoke(null, (int)$course->id));
+        $this->assertFalse($active->invoke(null, 0));
+        set_config('shula_lti_identifier', '', 'local_shula');
+        $this->assertFalse($active->invoke(null, (int)$course->id));
+
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $sink = $this->redirectEvents();
+        course_delete_module((int)$page->cmid);
+        $isdeletion = fn($event) => $event instanceof \core\event\course_module_deleted;
+        $deleted = array_values(array_filter($sink->get_events(), $isdeletion));
+        $sink->close();
+        $this->assertCount(1, $deleted);
+        $restored = \core\event\course_module_deleted::restore($deleted[0]->get_data(), []);
+        $this->assertFalse($wasmanaged->invoke(null, $restored));
+    }
 }
