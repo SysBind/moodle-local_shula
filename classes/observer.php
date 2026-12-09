@@ -213,7 +213,7 @@ class observer {
      */
     public static function course_module_deleted(\core\event\course_module_deleted $event) {
         try {
-            if (!self::is_configured() || self::was_shula_managed_module( state ) {
+            if (!self::is_configured() || self::was_shula_managed_module($event)) {
                 return;
             }
             $courseid = (int)$event->courseid;
