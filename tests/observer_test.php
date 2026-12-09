@@ -35,37 +35,30 @@ use ReflectionMethod;
 #[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class observer_test extends advanced_testcase {
     /**
-     * Clears the observer's per-request cache of Shula-active courses.
+     * The check reads the course afresh on every call.
      *
-     * Course ids repeat once the database resets between tests, so an answer
-     * another test left cached would stand in for this test's course.
-     *
-     * @return void
-     */
-    protected function setUp(): void {
-        parent::setUp();
-        (new \ReflectionProperty(\local_shula\observer::class, 'activecoursecache'))->setValue(null, []);
-    }
-
-    /**
-     * The answer for a course is cached for the rest of the request.
+     * A cached answer went stale as soon as the Shula tool was added to or
+     * removed from the course in the same request.
      *
      * @return void
      */
-    public function test_active_check_caches_result(): void {
+    public function test_active_check_is_not_cached(): void {
         $this->resetAfterTest();
         $course = $this->getDataGenerator()->create_course();
-        set_config('shula_lti_identifier', 'shula', 'local_shula');
+        set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
 
         $method = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
 
-        // The first call reads the database, the second the cache.
-        $result1 = $method->invoke(null, $course->id);
-        $result2 = $method->invoke(null, $course->id);
+        $this->assertFalse($method->invoke(null, (int)$course->id));
 
-        $this->assertFalse($result1);
-        $this->assertSame($result1, $result2);
+        $tool = $this->getDataGenerator()->create_module('lti', [
+            'course' => $course->id,
+            'toolurl' => 'https://shula-ai.com/lti/launch',
+        ]);
+        $this->assertTrue($method->invoke(null, (int)$course->id));
+
+        \core_courseformat\formatactions::cm($course->id)->delete((int)$tool->cmid);
+        $this->assertFalse($method->invoke(null, (int)$course->id));
     }
 
     /**
@@ -87,15 +80,14 @@ final class observer_test extends advanced_testcase {
         ]);
 
         $method = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
 
         foreach (['%', 'https://shula-ai.com', 'shula-ai.com/lti'] as $stored) {
             set_config('shula_lti_identifier', $stored, 'local_shula');
-            $this->assertFalse($method->invoke(null, $course->id, true), $stored);
+            $this->assertFalse($method->invoke(null, (int)$course->id), $stored);
         }
 
         // The host itself still matches.
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
-        $this->assertTrue($method->invoke(null, $course->id, true));
+        $this->assertTrue($method->invoke(null, (int)$course->id));
     }
 }

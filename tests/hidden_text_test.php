@@ -140,7 +140,10 @@ final class hidden_text_test extends advanced_testcase {
      */
     public function test_the_activities_of_a_hidden_section_are_sent_without_their_text(): void {
         $visible = $this->section_node();
-        set_section_visible($this->course->id, 1, 0);
+        \core_courseformat\formatactions::section($this->course->id)->set_visibility(
+            get_fast_modinfo($this->course->id)->get_section_info(1),
+            false
+        );
 
         $hidden = $this->section_node();
 
@@ -171,7 +174,10 @@ final class hidden_text_test extends advanced_testcase {
      */
     public function test_an_activity_left_available_in_a_hidden_section_is_sent_without_its_text(): void {
         set_config('allowstealth', 1);
-        set_section_visible($this->course->id, 1, 0);
+        \core_courseformat\formatactions::section($this->course->id)->set_visibility(
+            get_fast_modinfo($this->course->id)->get_section_info(1),
+            false
+        );
         set_coursemodule_visible($this->page->cmid, 1, 0);
 
         $module = $this->module_node($this->page->cmid);

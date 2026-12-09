@@ -71,10 +71,8 @@ final class restore_test extends advanced_testcase {
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
         set_config('coursebinenable', 1, 'tool_recyclebin');
-
-        // The observer caches each course's Shula check in a static for the
-        // request, and course ids repeat across tests once the database resets.
-        (new \ReflectionProperty(observer::class, 'activecoursecache'))->setValue(null, []);
+        // The observers queue nothing until the endpoint is set too.
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
     }
 
     /**
@@ -89,7 +87,7 @@ final class restore_test extends advanced_testcase {
         global $DB;
         $course = $this->shula_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($page->cmid);
         $DB->delete_records('task_adhoc');
 
         $this->restore_from_bin((int)$course->id);
@@ -106,7 +104,7 @@ final class restore_test extends advanced_testcase {
         global $DB;
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($page->cmid);
         $DB->delete_records('task_adhoc');
 
         $this->restore_from_bin((int)$course->id);
@@ -123,7 +121,7 @@ final class restore_test extends advanced_testcase {
         global $DB;
         $course = $this->shula_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($page->cmid);
         $DB->delete_records('task_adhoc');
         $pending = new \local_shula\task\bulk_sync();
         $pending->set_custom_data(['courseid' => (int)$course->id]);
@@ -152,7 +150,7 @@ final class restore_test extends advanced_testcase {
             ['course' => $course->id, 'module' => $DB->get_field('modules', 'id', ['name' => 'lti'])],
             MUST_EXIST
         );
-        course_delete_module($lticmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($lticmid);
         $DB->delete_records('task_adhoc');
 
         $this->restore_from_bin((int)$course->id);
@@ -324,7 +322,7 @@ final class restore_test extends advanced_testcase {
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
         $this->clear_tasks();
 
-        duplicate_module(get_course($course->id), get_fast_modinfo($course->id)->get_cm($page->cmid));
+        \core_courseformat\formatactions::cm($course->id)->duplicate($page->cmid);
 
         $this->assertSame([], $this->queued(self::BULK_SYNC));
         $events = array_column($this->queued(self::SEND_WEBHOOK), 'event_type');
@@ -401,15 +399,13 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
-     * Asks the observer whether a course uses Shula, which caches the answer
-     * for the rest of the request.
+     * Asks the observer whether a course uses Shula, read afresh each call.
      *
      * @param int $courseid The course id.
      * @return bool The observer's answer.
      */
     private function is_shula_active(int $courseid): bool {
         $method = new \ReflectionMethod(observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
         return $method->invoke(null, $courseid);
     }
 
