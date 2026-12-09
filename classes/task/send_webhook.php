@@ -38,6 +38,9 @@ class send_webhook extends \core\task\adhoc_task {
     /** Event types that report current state, so a newer identical task covers them. */
     private const COALESCED = ['file_created', 'file_updated', 'course_sync', 'lti_tool_check'];
 
+    /** Event types that report a deletion, stamped with the time they were queued. */
+    private const DELETIONS = ['file_deleted', 'lti_tool_deleted'];
+
     /**
      * Returns the name of the task for display in the Moodle UI.
      *
@@ -155,7 +158,9 @@ class send_webhook extends \core\task\adhoc_task {
                 'module'         => \local_shula\service\payload_builder::build_module_item($cm),
             ];
         }
-        $payload['occurred_at'] = $this->occurred_at();
+        // A deletion reports when it was queued; anything read now, when it
+        // was read.
+        $payload['occurred_at'] = $this->occurred_at(!in_array($eventtype, self::DELETIONS, true));
 
         // Shula now holds data for this course, so deleting the course later
         // must reach Shula. Not for the end of Shula in a course.

@@ -242,21 +242,83 @@ final class delivery_test extends advanced_testcase {
     }
 
     /**
-     * A queued task reports when it was queued, not when it ran.
+     * A payload built from the course as it is now reports when it was
+     * built, not when its task was queued.
      *
+     * @dataProvider snapshot_provider
+     * @param string $kind What the task sends.
      * @return void
      */
-    public function test_a_queued_task_reports_its_queue_time(): void {
+    public function test_a_snapshot_reports_when_it_was_built(string $kind): void {
         global $DB;
-        $course = $this->getDataGenerator()->create_course();
+        [$course, $cmid] = $this->course_with_page();
 
-        $task = $this->queued(new recording_send_webhook(), ['event_type' => 'course_sync',
-            'courseid' => (int)$course->id, 'cmid' => null, 'modname' => null]);
+        $task = $this->queued_kind($kind, $course, $cmid);
         $DB->set_field('task_adhoc', 'timecreated', self::NOW - 600, ['id' => $task->get_id()]);
 
         $this->run_task($task);
 
+        $this->assertNotEmpty($task->sent);
+        foreach ($task->sent as $payload) {
+            $this->assertSame(self::NOW, $payload['occurred_at']);
+        }
+    }
+
+    /**
+     * The payloads built from the current state.
+     *
+     * @return array The task kind by case name.
+     */
+    public static function snapshot_provider(): array {
+        return [
+            'course sync'     => ['course_sync'],
+            'file created'    => ['file_created'],
+            'file updated'    => ['file_updated'],
+            'section created' => ['section_created'],
+            'section updated' => ['section_updated'],
+            'bulk sync'       => ['bulk_sync'],
+        ];
+    }
+
+    /**
+     * A deletion reports when it was queued, not when it ran, and the current
+     * time when it runs outside the queue.
+     *
+     * @dataProvider deletion_provider
+     * @param string $kind What the task sends.
+     * @return void
+     */
+    public function test_a_deletion_reports_when_it_was_queued(string $kind): void {
+        global $DB;
+        [$course, $cmid] = $this->course_with_page();
+        course_registry::remember((int)$course->id);
+
+        $task = $this->queued_kind($kind, $course, $cmid);
+        $DB->set_field('task_adhoc', 'timecreated', self::NOW - 600, ['id' => $task->get_id()]);
+        $this->run_task($task);
+        $this->assertCount(1, $task->sent);
         $this->assertSame(self::NOW - 600, $task->sent[0]['occurred_at']);
+
+        // The same task outside the queue has no queue row to read.
+        $task->sent = [];
+        $task->set_id(0);
+        $this->run_task($task);
+        $this->assertCount(1, $task->sent);
+        $this->assertSame(self::NOW, $task->sent[0]['occurred_at']);
+    }
+
+    /**
+     * The deletions.
+     *
+     * @return array The task kind by case name.
+     */
+    public static function deletion_provider(): array {
+        return [
+            'file deleted'          => ['file_deleted'],
+            'section deleted'       => ['section_deleted'],
+            'Shula ended in course' => ['lti_tool_check'],
+            'course deletion'       => ['course_deletion'],
+        ];
     }
 
     /**
@@ -416,6 +478,51 @@ final class delivery_test extends advanced_testcase {
         $bulk = new recording_bulk_sync();
         $bulk->set_custom_data(['courseid' => (int)$course->id]);
         return [$webhook, $section, $bulk];
+    }
+
+    /**
+     * Queues a recording task of one kind, for a course with a page in
+     * section 1.
+     *
+     * @param string    $kind   What the task sends.
+     * @param \stdClass $course The course.
+     * @param int       $cmid   The page.
+     * @return \core\task\adhoc_task The queued task.
+     */
+    private function queued_kind(string $kind, \stdClass $course, int $cmid): \core\task\adhoc_task {
+        global $DB;
+        $courseid = (int)$course->id;
+        $sectionid = (int)$DB->get_field('course_sections', 'id', ['course' => $courseid, 'section' => 1]);
+        switch ($kind) {
+            case 'section_created':
+            case 'section_updated':
+            case 'section_deleted':
+                return $this->queued(
+                    new recording_send_section_webhook(),
+                    ['courseid' => $courseid, 'sectionid' => $sectionid, 'action' => $kind]
+                );
+            case 'bulk_sync':
+                return $this->queued(new recording_bulk_sync(), ['courseid' => $courseid]);
+            case 'course_sync':
+                return $this->queued(
+                    new recording_send_webhook(),
+                    ['event_type' => $kind, 'courseid' => $courseid, 'cmid' => null, 'modname' => null]
+                );
+            case 'lti_tool_check':
+                return $this->queued(
+                    new recording_send_webhook(),
+                    ['event_type' => $kind, 'courseid' => $courseid, 'cmid' => $cmid, 'modname' => 'lti']
+                );
+            case 'course_deletion':
+                return $this->queued(new recording_send_webhook(), ['event_type' => 'lti_tool_deleted',
+                    'courseid' => $courseid, 'cmid' => null, 'modname' => 'course',
+                    'course_item' => ['moodle_course_id' => $courseid]]);
+            default:
+                return $this->queued(
+                    new recording_send_webhook(),
+                    ['event_type' => $kind, 'courseid' => $courseid, 'cmid' => $cmid, 'modname' => 'page']
+                );
+        }
     }
 
     /**

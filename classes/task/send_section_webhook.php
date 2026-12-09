@@ -124,7 +124,9 @@ class send_section_webhook extends \core\task\adhoc_task {
                 'section'        => $sectionitem,
             ];
         }
-        $payload['occurred_at'] = $this->occurred_at();
+        // A deletion reports when it was queued; a section read now, when it
+        // was read.
+        $payload['occurred_at'] = $this->occurred_at($action !== 'section_deleted');
 
         // Shula now holds data for this course, so deleting the course later
         // must reach Shula.
