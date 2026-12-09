@@ -1,5 +1,8 @@
 # Shula AI for Moodle (local_shula)
 
+[![Moodle plugin CI](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml/badge.svg)](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/sysbind/moodle-local_shula)](https://github.com/sysbind/moodle-local_shula/releases/latest)
+
 [Source code](https://github.com/sysbind/moodle-local_shula) · [Report issues](https://github.com/sysbind/moodle-local_shula/issues) · [License](LICENSE)
 
 Connects a Moodle site to Shula, an AI tutor that students and teachers open through an External tool (LTI)
