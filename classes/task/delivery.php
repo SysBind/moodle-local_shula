@@ -27,7 +27,7 @@ namespace local_shula\task;
 use local_shula\service\webhook_failed_exception;
 
 /**
- * Coalescing, per-course locking, the event time and the response policy the
+ * Coalescing, per-course locking, the payload time and the response policy the
  * three webhook tasks share.
  *
  * A task that uses this trait extends \core\task\adhoc_task.
@@ -98,17 +98,29 @@ trait delivery {
     }
 
     /**
-     * When the change this task reports was queued, as a Unix timestamp.
+     * The time a payload's content stands for, as a Unix timestamp.
      *
-     * Read from the task's own queue row, so a retried task still reports the
-     * time of the change rather than the time of the retry. A task run outside
-     * the queue reports the current time.
+     * A payload built from the course as it is now (a snapshot) is stamped
+     * with the time it is built. A pending task absorbs later identical
+     * changes, before its first run and after a failure or a deferral, so
+     * the state it sends can be newer than the time it was queued, and Shula
+     * discards a message older than the last one it saw.
      *
+     * A deletion reports the time it was queued, read from the task's own
+     * queue row, so a retried deletion still reports the time of the change
+     * rather than the time of the retry. A deletion run outside the queue
+     * reports the current time.
+     *
+     * @param bool $snapshot True for a payload built from the current state.
      * @return int The timestamp.
      */
-    protected function occurred_at(): int {
+    protected function occurred_at(bool $snapshot = false): int {
         global $DB;
 
+        $now = \core\di::get(\core\clock::class)->time();
+        if ($snapshot) {
+            return $now;
+        }
         $id = (int)$this->get_id();
         if ($id > 0) {
             $timecreated = (int)$DB->get_field('task_adhoc', 'timecreated', ['id' => $id]);
@@ -116,7 +128,7 @@ trait delivery {
                 return $timecreated;
             }
         }
-        return \core\di::get(\core\clock::class)->time();
+        return $now;
     }
 
     /**

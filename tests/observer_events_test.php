@@ -27,12 +27,18 @@ namespace local_shula;
 
 use advanced_testcase;
 use local_shula\service\course_registry;
+use local_shula\tests\fixtures\recording_send_webhook;
+
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/fixtures/recording_tasks.php');
 
 /**
  * The configuration gate, coalescing, the External tool removal check, and
  * the guard that keeps observer failures from the request.
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\task\send_webhook::class)]
 #[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class observer_events_test extends advanced_testcase {
     /** @var string The Shula tool host the tests configure. */
@@ -139,6 +145,46 @@ final class observer_events_test extends advanced_testcase {
         update_course((object)['id' => $course->id, 'fullname' => 'Second']);
 
         $this->assertCount(2, $this->queued(self::SEND_WEBHOOK));
+    }
+
+    /**
+     * A pending task that absorbed a later change reports a time no earlier
+     * than that change, so Shula does not discard it as stale.
+     *
+     * @return void
+     */
+    public function test_a_pending_task_that_absorbed_a_change_reports_it_as_current(): void {
+        global $DB;
+        $clock = $this->mock_clock_with_frozen(1793664000);
+        $course = $this->shula_course();
+        $this->clear_tasks();
+
+        // The first change queues the sync.
+        update_course((object)['id' => $course->id, 'fullname' => 'First change']);
+        $rows = $DB->get_records('task_adhoc', ['classname' => self::SEND_WEBHOOK]);
+        $this->assertCount(1, $rows);
+        $row = reset($rows);
+        $DB->set_field('task_adhoc', 'timecreated', $clock->time() - 600, ['id' => $row->id]);
+
+        // A later change is absorbed by the pending task.
+        $clock->bump(300);
+        $changedat = $clock->time();
+        update_course((object)['id' => $course->id, 'fullname' => 'Later change']);
+        $this->assertCount(1, $this->queued(self::SEND_WEBHOOK));
+
+        $task = new recording_send_webhook();
+        $task->set_custom_data(json_decode($row->customdata));
+        $task->set_id((int)$row->id);
+        ob_start();
+        try {
+            $task->execute();
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertCount(1, $task->sent);
+        $this->assertSame('Later change', $task->sent[0]['course']['fullname']);
+        $this->assertGreaterThanOrEqual($changedat, $task->sent[0]['occurred_at']);
     }
 
     /**
