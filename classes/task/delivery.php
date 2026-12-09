@@ -48,6 +48,9 @@ trait delivery {
     /** Seconds to wait for another task working on the same course. */
     protected const LOCK_TIMEOUT = 10;
 
+    /** Seconds before a task that found its course busy runs again. */
+    protected const BUSY_RETRY_DELAY = 60;
+
     /** The longest Retry-After delay honoured, in seconds. */
     protected const MAX_RETRY_AFTER = 3600;
 
@@ -77,18 +80,21 @@ trait delivery {
      *
      * Two tasks for the same course never build and send at the same time, so
      * Shula receives one course's messages in the order they were built. When
-     * the lock is busy the task fails normally and Moodle retries it later.
+     * the lock stays busy the work is not run: the task is deferred through
+     * core's soft retry, a wait rather than a failure, so a burst of edits in
+     * one course does not log failed tasks or grow core's fail delay.
      *
      * @param int      $courseid The course id.
      * @param callable $work     The work to run.
      * @return void
-     * @throws \moodle_exception When the lock is not released in time.
      */
     protected function with_course_lock(int $courseid, callable $work): void {
         $factory = \core\lock\lock_config::get_lock_factory('local_shula');
         $lock = $factory->get_lock('course_' . $courseid, static::LOCK_TIMEOUT);
         if (!$lock) {
-            throw new \moodle_exception('course_lock_busy', 'local_shula', '', $courseid);
+            mtrace("Shula: another task is sending course {$courseid}. The task will be retried later.");
+            $this->set_soft_retry_delay(self::BUSY_RETRY_DELAY);
+            return;
         }
         try {
             $work();

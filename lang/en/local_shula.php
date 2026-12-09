@@ -24,7 +24,6 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$string['course_lock_busy'] = 'Another Shula task is sending course {$a}. This task will run again later.';
 $string['institution_id'] = 'Shula Institution ID';
 $string['institution_id_desc'] = 'The institution ID, a UUID, that Shula assigned to this site.';
 $string['lti_identifier'] = 'Shula tool host';

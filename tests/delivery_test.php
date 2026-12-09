@@ -68,12 +68,12 @@ final class delivery_test extends advanced_testcase {
     }
 
     /**
-     * A task finding its course locked by another fails normally, sending
-     * nothing, so Moodle retries it later.
+     * A task finding its course locked by another waits through core's soft
+     * retry, sending nothing and failing nothing, so Moodle runs it later.
      *
      * @return void
      */
-    public function test_a_busy_course_lock_fails_the_task_without_sending(): void {
+    public function test_a_busy_course_lock_defers_the_task_without_sending(): void {
         global $CFG;
         // Postgres advisory locks are re-entrant within one session; row locks
         // are not, so this one process can hold the lock against itself.
@@ -87,18 +87,21 @@ final class delivery_test extends advanced_testcase {
         $task->set_custom_data(['event_type' => 'course_sync', 'courseid' => (int)$course->id,
             'cmid' => null, 'modname' => null]);
         try {
-            $this->run_task($task);
-            $this->fail('Expected the busy lock to fail the task.');
-        } catch (\moodle_exception $e) {
-            $this->assertSame('course_lock_busy', $e->errorcode);
+            $trace = $this->run_task($task);
         } finally {
             $held->release();
         }
         $this->assertSame([], $task->sent);
+        $this->assertSame(60, $task->get_soft_retry_delay());
+        $this->assertStringContainsString("another task is sending course {$course->id}", $trace);
 
         // Released, the lock lets the task through, and the task frees it again.
+        $task = new quick_lock_send_webhook();
+        $task->set_custom_data(['event_type' => 'course_sync', 'courseid' => (int)$course->id,
+            'cmid' => null, 'modname' => null]);
         $this->run_task($task);
         $this->assertCount(1, $task->sent);
+        $this->assertNull($task->get_soft_retry_delay());
         $again = \core\lock\lock_config::get_lock_factory('local_shula')->get_lock('course_' . $course->id, 0);
         $this->assertNotFalse($again);
         $again->release();
