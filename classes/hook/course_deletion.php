@@ -25,6 +25,7 @@
 namespace local_shula\hook;
 
 use core_course\hook\before_course_deleted;
+use local_shula\service\category_state;
 use local_shula\service\course_registry;
 use local_shula\service\payload_builder;
 
@@ -42,7 +43,8 @@ use local_shula\service\payload_builder;
  */
 final class course_deletion {
     /**
-     * Queues the deletion notice for a course Shula has accepted data for.
+     * Queues the deletion notice for a course Shula has accepted data for,
+     * and removes the course's own Shula AI setting.
      *
      * Moodle dispatches hooks without a try/catch, so an exception escaping
      * this method would stop delete_course() halfway. Nothing may escape: a
@@ -54,6 +56,10 @@ final class course_deletion {
     public static function before_course_deleted(before_course_deleted $hook): void {
         try {
             $course = $hook->course;
+            // The course's own Shula AI setting goes with it.
+            if (category_state::get_course_override((int)$course->id) !== null) {
+                category_state::set_course_override((int)$course->id, null);
+            }
             if (!course_registry::is_known((int)$course->id)) {
                 // Shula never accepted data for this course, so there is
                 // nothing to withdraw, and its id is not Shula's to know.

@@ -27,6 +27,9 @@
 
 namespace local_shula;
 
+use local_shula\service\category_state;
+use local_shula\service\category_sync;
+
 /**
  * Class observer
  *
@@ -81,14 +84,21 @@ class observer {
     /**
      * Determines if Shula LTI tool is active within a given course.
      *
-     * True when one of the course's External tool activities uses a tool on
-     * the configured Shula tool host (\local_shula\service\shula_lti).
+     * True when Shula AI is on for the course (its category chain and its own
+     * setting, \local_shula\service\category_state) and one of the course's
+     * External tool activities uses a tool on the configured Shula tool host
+     * (\local_shula\service\shula_lti). A course that is off queues no
+     * content; its state messages are queued without this check.
      *
      * @param int $courseid The Moodle course ID.
      * @param bool $clearcache If true, ignores the static cache and forces a DB query.
      * @return bool True if Shula is active, false otherwise.
      */
     private static function is_shula_active_in_course($courseid, $clearcache = false) {
+        if (!category_state::is_enabled_for_course((int)$courseid)) {
+            return false;
+        }
+
         $identifier = get_config('local_shula', 'shula_lti_identifier');
 
         if (empty($identifier)) {
@@ -130,7 +140,25 @@ class observer {
      * @param \core\event\course_updated $event The event object.
      */
     public static function course_updated(\core\event\course_updated $event) {
-        if (!self::is_shula_active_in_course($event->courseid)) {
+        $courseid = (int)$event->courseid;
+        $moved = isset($event->other['updatedfields']['category']);
+
+        if ($moved) {
+            // Whatever this request read before the move is out of date.
+            category_state::reset_caches();
+        }
+        if ($moved && category_sync::course_uses_shula($courseid)) {
+            // The course's state may have changed with its category: Shula
+            // hears it whatever it is, and a course now on that Shula knows
+            // is synced in full, since nothing was queued while it was off.
+            category_sync::queue_course_state($courseid);
+            if (category_state::is_enabled_for_course($courseid) && service\course_registry::is_known($courseid)) {
+                category_sync::queue_bulk_sync($courseid);
+                return;
+            }
+        }
+
+        if (!self::is_shula_active_in_course($courseid)) {
             return;
         }
         self::queue_course_task('course_sync', $event);
@@ -150,6 +178,12 @@ class observer {
 
         $modname = $event->other['modulename'] ?? '';
 
+        if ($modname === 'lti' && category_sync::course_uses_shula((int)$event->courseid)) {
+            // A Shula tool was added: Shula hears the course's state, so it
+            // can refuse launches into a course that is off.
+            category_sync::queue_course_state((int)$event->courseid);
+        }
+
         if ($modname === 'lti') {
             // Look again: the tool created here may be what makes the course
             // use Shula, and an earlier lookup in this request may have cached
@@ -165,6 +199,9 @@ class observer {
         if (!self::is_shula_active_in_course($event->courseid)) {
             return;
         }
+        if (category_state::is_cm_excluded((int)$event->contextinstanceid)) {
+            return;
+        }
         self::queue_webhook_task('file_created', $event);
     }
 
@@ -175,6 +212,11 @@ class observer {
      */
     public static function course_module_deleted(\core\event\course_module_deleted $event) {
         global $DB;
+
+        // The activity's exclusion goes with it.
+        if (category_state::is_cm_excluded((int)$event->contextinstanceid)) {
+            category_state::set_cm_excluded((int)$event->contextinstanceid, false);
+        }
 
         // The course_modules row is already gone by now, so the idnumber has to
         // come from the event's own snapshot.
@@ -394,6 +436,9 @@ class observer {
         }
 
         if (!self::is_shula_active_in_course($event->courseid)) {
+            return;
+        }
+        if (category_state::is_cm_excluded((int)$event->contextinstanceid)) {
             return;
         }
 

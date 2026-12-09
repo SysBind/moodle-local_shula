@@ -87,6 +87,9 @@ final class hidden_text_test extends advanced_testcase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
         // The resource generator stores its file as the current user.
         $this->setAdminUser();
         set_config('shula_institution_id', 'inst-test', 'local_shula');
@@ -141,7 +144,7 @@ final class hidden_text_test extends advanced_testcase {
      */
     public function test_the_activities_of_a_hidden_section_are_sent_without_their_text(): void {
         $visible = $this->section_node();
-        set_section_visible($this->course->id, 1, 0);
+        $this->hide_section_1();
 
         $hidden = $this->section_node();
 
@@ -172,7 +175,7 @@ final class hidden_text_test extends advanced_testcase {
      */
     public function test_an_activity_left_available_in_a_hidden_section_is_sent_without_its_text(): void {
         set_config('allowstealth', 1);
-        set_section_visible($this->course->id, 1, 0);
+        $this->hide_section_1();
         set_coursemodule_visible($this->page->cmid, 1, 0);
 
         $module = $this->module_node($this->page->cmid);
@@ -383,5 +386,14 @@ final class hidden_text_test extends advanced_testcase {
             unset($item['time_modified']);
             return $item;
         }, $items);
+    }
+
+    /**
+     * Hides section 1 of the course, as the course page does.
+     *
+     * @return void
+     */
+    private function hide_section_1(): void {
+        set_section_visible($this->course->id, 1, 0);
     }
 }
