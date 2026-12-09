@@ -34,10 +34,15 @@
  * in cron.
  */
 class restore_local_shula_plugin extends restore_local_plugin {
+    /** @var string|null The restore that $synced describes. */
+    private static ?string $restoreid = null;
+
     /**
-     * @var array What each restore found for each course it added to, keyed
-     *            by restore id and course id: true once a bulk sync is queued
-     *            or pending, false while the course did not use Shula.
+     * @var array What the current restore found for each course it added to,
+     *            keyed by course id: true once a bulk sync is queued or
+     *            pending, false while the course did not use Shula. Cleared
+     *            when another restore starts, so it never outgrows one restore
+     *            however long the PHP process lives.
      */
     private static array $synced = [];
 
@@ -84,12 +89,17 @@ class restore_local_shula_plugin extends restore_local_plugin {
             return;
         }
 
+        $restoreid = (string)$this->task->get_restoreid();
+        if ($restoreid !== self::$restoreid) {
+            self::$restoreid = $restoreid;
+            self::$synced = [];
+        }
+
         $courseid = (int)$this->task->get_courseid();
-        $key = $this->task->get_restoreid() . ':' . $courseid;
-        $state = self::$synced[$key] ?? null;
+        $state = self::$synced[$courseid] ?? null;
         if ($state === true || ($state === false && $this->task->get_modulename() !== 'lti')) {
             return;
         }
-        self::$synced[$key] = \local_shula\observer::sync_restored_course($courseid);
+        self::$synced[$courseid] = \local_shula\observer::sync_restored_course($courseid);
     }
 }
