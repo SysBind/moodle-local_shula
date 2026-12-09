@@ -125,6 +125,9 @@ final class payload_builder_test extends advanced_testcase {
      */
     public function test_no_shula_tag_excludes_files(): void {
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
 

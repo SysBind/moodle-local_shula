@@ -92,6 +92,8 @@ final class provider_test extends provider_testcase {
         'payload.module'         => 'structure',
         'payload.cmid'           => 'structure',
         'payload.modname'        => 'structure',
+        // The course state message: which category decides the state.
+        'payload.state_source_categoryid' => 'course',
         // The course.
         'course.moodle_course_id' => 'course',
         'course.fullname'         => 'course',
@@ -102,6 +104,7 @@ final class provider_test extends provider_testcase {
         'course.lang'             => 'course',
         'course.format'           => 'course',
         'course.current_marker'   => 'course',
+        'course.shula_enabled'    => null,
         // Sections.
         'section.moodle_section_id' => 'structure',
         'section.section_number'    => 'structure',
@@ -125,6 +128,9 @@ final class provider_test extends provider_testcase {
         'module.files'             => 'materials',
         'module.files_count'       => 'materials',
         'module.files_size'        => 'materials',
+        // An activity excluded from Shula AI is sent as a stub.
+        'module.cmid'              => 'structure',
+        'module.shula_excluded'    => null,
         // Content and files.
         'item.item_id'       => 'materials',
         'item.type'          => 'materials',
@@ -147,6 +153,9 @@ final class provider_test extends provider_testcase {
         parent::setUp();
         $this->resetAfterTest();
         set_config('shula_institution_id', self::INSTITUTION, 'local_shula');
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
     }
 
     /**

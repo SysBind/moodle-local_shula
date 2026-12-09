@@ -33,3 +33,4 @@ require_once(__DIR__ . '/records_sends.php');
 require_once(__DIR__ . '/recording_send_webhook.php');
 require_once(__DIR__ . '/recording_send_section_webhook.php');
 require_once(__DIR__ . '/recording_bulk_sync.php');
+require_once(__DIR__ . '/recording_send_course_state.php');
