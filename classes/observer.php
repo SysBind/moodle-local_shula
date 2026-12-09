@@ -247,11 +247,8 @@ class observer {
      * @param \core\event\course_restored $event The event object.
      */
     public static function course_restored(\core\event\course_restored $event) {
-        try {
-            self::sync_restored_course((int)$event->courseid);
-        } catch (\Throwable $e) {
-            self::report($event, $e);
-        }
+        // The restore helper keeps every failure from the request itself.
+        self::sync_restored_course((int)$event->courseid);
     }
 
     /**
@@ -267,11 +264,8 @@ class observer {
      * @param \tool_recyclebin\event\course_bin_item_restored $event The event object.
      */
     public static function course_bin_item_restored(\tool_recyclebin\event\course_bin_item_restored $event) {
-        try {
-            self::sync_restored_course((int)$event->courseid);
-        } catch (\Throwable $e) {
-            self::report($event, $e);
-        }
+        // The restore helper keeps every failure from the request itself.
+        self::sync_restored_course((int)$event->courseid);
     }
 
     /**

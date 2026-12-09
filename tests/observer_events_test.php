@@ -319,6 +319,81 @@ final class observer_events_test extends advanced_testcase {
     }
 
     /**
+     * Every observer callback keeps a failure from the request: it reports
+     * it for developers and queues nothing.
+     *
+     * @dataProvider callback_provider
+     * @param string $callback The observer callback.
+     * @param string $message  What the report starts with.
+     * @return void
+     */
+    public function test_every_observer_failure_never_reaches_the_request(string $callback, string $message): void {
+        global $DB;
+        $course = $this->shula_course();
+        $event = $this->event_for($callback, $course);
+        $this->clear_tasks();
+
+        $realdb = $DB;
+        $DB = $this->failing_database();
+        try {
+            $result = observer::$callback($event);
+        } finally {
+            $DB = $realdb;
+        }
+
+        $this->assertNull($result);
+        $this->assert_one_report($message);
+        $this->assertSame([], $this->shula_tasks());
+    }
+
+    /**
+     * The observer callbacks registered in db/events.php, and the report each
+     * one makes of a failure.
+     *
+     * @return array Callback and report by case name.
+     */
+    public static function callback_provider(): array {
+        $observer = 'local_shula: observer failed for ';
+        $restore = 'local_shula: could not queue the sync of restored course ';
+        return [
+            'course deleted'        => ['course_deleted_cleanup', $observer . '\\core\\event\\course_deleted: '],
+            'course updated'        => ['course_updated', $observer . '\\core\\event\\course_updated: '],
+            'module created'        => ['course_module_created', $observer . '\\core\\event\\course_module_created: '],
+            'module updated'        => ['course_module_updated', $observer . '\\core\\event\\course_module_updated: '],
+            'module deleted'        => ['course_module_deleted', $observer . '\\core\\event\\course_module_deleted: '],
+            'section created'       => ['course_section_created', $observer . '\\core\\event\\course_section_created: '],
+            'section updated'       => ['course_section_updated', $observer . '\\core\\event\\course_section_updated: '],
+            'section deleted'       => ['course_section_deleted', $observer . '\\core\\event\\course_section_deleted: '],
+            'course restored'       => ['course_restored', $restore],
+            'bin activity restored' => ['course_bin_item_restored', $restore],
+        ];
+    }
+
+    /**
+     * The restore helper reports a failure for developers and returns false,
+     * for the restore hook, which calls it directly.
+     *
+     * @return void
+     */
+    public function test_a_restore_sync_that_fails_returns_false(): void {
+        global $DB;
+        $course = $this->shula_course();
+        $this->clear_tasks();
+
+        $realdb = $DB;
+        $DB = $this->failing_database();
+        try {
+            $result = observer::sync_restored_course((int)$course->id);
+        } finally {
+            $DB = $realdb;
+        }
+
+        $this->assertFalse($result);
+        $this->assert_one_report('local_shula: could not queue the sync of restored course ' . $course->id . ': ');
+        $this->assertSame([], $this->shula_tasks());
+    }
+
+    /**
      * Nothing is queued inside a transaction until it commits, and nothing at
      * all when it rolls back.
      *
@@ -404,6 +479,97 @@ final class observer_events_test extends advanced_testcase {
     private function clear_tasks(): void {
         global $DB;
         $DB->delete_records('task_adhoc');
+    }
+
+    /**
+     * Asserts that exactly one developer report was made, and how it starts.
+     *
+     * @param string $start The start of the report.
+     * @return void
+     */
+    private function assert_one_report(string $start): void {
+        $messages = $this->getDebuggingMessages();
+        $this->resetDebugging();
+        $this->assertCount(1, $messages, implode(' | ', array_column($messages, 'message')));
+        $this->assertStringStartsWith($start, $messages[0]->message);
+        $this->assertSame(DEBUG_DEVELOPER, $messages[0]->level);
+    }
+
+    /**
+     * Builds a database whose every query fails.
+     *
+     * @return \moodle_database The failing database.
+     */
+    private function failing_database(): \moodle_database {
+        $failing = $this->createMock(\moodle_database::class);
+        $methods = (new \ReflectionClass(\moodle_database::class))->getMethods(\ReflectionMethod::IS_PUBLIC);
+        foreach ($methods as $method) {
+            $name = $method->getName();
+            if ($method->isStatic() || $method->isFinal() || str_starts_with($name, '__') || $name === 'dispose') {
+                continue;
+            }
+            $failing->method($name)->willThrowException(new \dml_read_exception('simulated'));
+        }
+        return $failing;
+    }
+
+    /**
+     * Fires the event a callback observes, with the observers held back, and
+     * returns it.
+     *
+     * @param string    $callback The observer callback.
+     * @param \stdClass $course   A Shula course.
+     * @return \core\event\base The event.
+     */
+    private function event_for(string $callback, \stdClass $course): \core\event\base {
+        $context = \context_course::instance($course->id);
+        switch ($callback) {
+            case 'course_restored':
+                return \core\event\course_restored::create(['objectid' => $course->id, 'courseid' => $course->id,
+                    'context' => $context, 'other' => ['type' => 'course', 'target' => 2, 'mode' => 10,
+                    'operation' => 'restore', 'samesite' => true]]);
+            case 'course_bin_item_restored':
+                return \tool_recyclebin\event\course_bin_item_restored::create(['objectid' => 1,
+                    'context' => $context, 'other' => ['name' => 'Page']]);
+        }
+
+        $sink = $this->redirectEvents();
+        switch ($callback) {
+            case 'course_deleted_cleanup':
+                delete_course($this->getDataGenerator()->create_course(), false);
+                break;
+            case 'course_updated':
+                update_course((object)['id' => $course->id, 'fullname' => 'Renamed']);
+                break;
+            case 'course_module_created':
+                $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+                break;
+            case 'course_module_updated':
+                $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+                \core\event\course_module_updated::create_from_cm(get_coursemodule_from_id('page', $page->cmid))->trigger();
+                break;
+            case 'course_module_deleted':
+                $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+                course_delete_module((int)$page->cmid);
+                break;
+            case 'course_section_created':
+                course_create_section($course);
+                break;
+            case 'course_section_updated':
+                $section = get_fast_modinfo($course)->get_section_info(1);
+                course_update_section($course, $section, ['name' => 'Renamed']);
+                break;
+            case 'course_section_deleted':
+                course_delete_section($course, get_fast_modinfo($course)->get_section_info(1), true);
+                break;
+        }
+        $events = array_filter($sink->get_events(), function (\core\event\base $event) use ($callback): bool {
+            $name = $callback === 'course_deleted_cleanup' ? 'course_deleted' : $callback;
+            return $event->eventname === '\\core\\event\\' . $name;
+        });
+        $sink->close();
+        $this->assertNotEmpty($events, $callback);
+        return end($events);
     }
 
     /**
