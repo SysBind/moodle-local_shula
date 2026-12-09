@@ -87,7 +87,8 @@ class bulk_sync extends \core\task\adhoc_task {
         }
         $modinfo = get_fast_modinfo($course);
         $courseitem = \local_shula\service\payload_builder::build_course_item($course);
-        $occurredat = $this->occurred_at();
+        // Every chunk carries the time the course was read.
+        $occurredat = $this->occurred_at(true);
 
         // Five sections per request keep each payload a reasonable size.
         $allsections = $modinfo->get_section_info_all();
