@@ -67,6 +67,11 @@ Requires Moodle 5.3. For Moodle 4.5 LTS, use the `MOODLE_405_STABLE` branch.
   sent. This is declared in the Privacy API as the `shula_backend` external location, and the plugin keeps no
   personal data in its own tables.
 
+* **Outgoing requests:** webhooks are sent through Moodle's cURL wrapper, so the site's *cURL blocked hosts list* and
+  *cURL allowed ports list* (**Site administration > General > Security > HTTP security**) apply to them. Keep
+  Moodle's default blocked hosts, which cover private and loopback addresses, and add any internal hosts your
+  network exposes. The webhook endpoint must be an `https` address, and redirects are not followed.
+
 * **Signed requests:** every webhook is signed with HMAC-SHA256 over its body (`X-Moodle-Signature`). The body
   carries the time it was sent (`sent_at`), and Shula rejects a request outside its time window or one it has
   already received. `X-Signature-Version` names the signing scheme.
