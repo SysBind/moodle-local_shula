@@ -82,6 +82,7 @@ final class provider_test extends provider_testcase {
         // The envelope, including what client::send() adds.
         'payload.event_type'     => null,
         'payload.sent_at'        => null,
+        'payload.occurred_at'    => null,
         'payload.chunk_index'    => null,
         'payload.total_chunks'   => null,
         'payload.issuer'         => 'site',
@@ -96,6 +97,9 @@ final class provider_test extends provider_testcase {
         // The course.
         'course.moodle_course_id' => 'course',
         'course.fullname'         => 'course',
+        // Sent only in a deletion notice, with the id and the category.
+        'course.shortname'        => 'course',
+        'course.idnumber'         => 'course',
         'course.categoryid'       => 'course',
         'course.is_visible'       => 'course',
         'course.summary'          => 'course',
@@ -414,8 +418,14 @@ final class provider_test extends provider_testcase {
         $sectiondeleted->set_custom_data(['courseid' => $course->id, 'sectionid' => 777,
             'action' => 'section_deleted']);
 
+        // A deletion notice, as the before_course_deleted hook queues it.
+        $notice = new recording_send_webhook();
+        $notice->set_custom_data(['event_type' => 'lti_tool_deleted', 'courseid' => $course->id,
+            'cmid' => null, 'modname' => 'course',
+            'course_item' => \local_shula\service\payload_builder::build_deletion_item(get_course($course->id))]);
+
         $payloads = [];
-        foreach ([$bulk, $created, $deleted, $sectiondeleted] as $task) {
+        foreach ([$bulk, $created, $deleted, $sectiondeleted, $notice] as $task) {
             ob_start();
             try {
                 $task->execute();

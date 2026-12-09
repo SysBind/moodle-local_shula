@@ -72,10 +72,8 @@ final class restore_test extends advanced_testcase {
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
         set_config('coursebinenable', 1, 'tool_recyclebin');
-
-        // The observer caches each course's Shula check in a static for the
-        // request, and course ids repeat across tests once the database resets.
-        (new \ReflectionProperty(observer::class, 'activecoursecache'))->setValue(null, []);
+        // The observers queue nothing until the endpoint is set too.
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
     }
 
     /**
@@ -402,15 +400,13 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
-     * Asks the observer whether a course uses Shula, which caches the answer
-     * for the rest of the request.
+     * Asks the observer whether a course uses Shula, read afresh each call.
      *
      * @param int $courseid The course id.
      * @return bool The observer's answer.
      */
     private function is_shula_active(int $courseid): bool {
         $method = new \ReflectionMethod(observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
         return $method->invoke(null, $courseid);
     }
 
