@@ -248,6 +248,35 @@ final class client_test extends advanced_testcase {
             'unreadable'    => [['Retry-After' => 'soon'], null],
             'empty'         => [['Retry-After' => ''], null],
             'missing'       => [['Content-Type' => 'application/json'], null],
+            'repeated'      => [['Retry-After' => ['10', '45']], 45],
+        ];
+    }
+
+    /**
+     * A response core recorded no header array for carries no delay.
+     *
+     * @dataProvider no_header_array_provider
+     * @param mixed $response What curl::getResponse() returns.
+     * @return void
+     */
+    public function test_a_response_without_a_header_array_has_no_retry_after($response): void {
+        global $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+        $curl = new \curl();
+        $curl->response = $response;
+
+        $this->assertNull(\local_shula\service\client::retry_after($curl));
+    }
+
+    /**
+     * Header records that are not arrays.
+     *
+     * @return array The recorded response by case name.
+     */
+    public static function no_header_array_provider(): array {
+        return [
+            'null'   => [null],
+            'string' => ['Retry-After: 120'],
         ];
     }
 
