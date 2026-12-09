@@ -102,6 +102,8 @@ final class settings_test extends advanced_testcase {
             'other scheme' => ['ftp://shula.invalid/', false],
             'no host'      => ['https:///hook', false],
             'unclean'      => ['https://shula.invalid/<script>', false],
+            'user'         => ['https://user@shula.invalid/x', false],
+            'user and password' => ['https://user:pass@shula.invalid/x', false],
         ];
     }
 }

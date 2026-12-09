@@ -191,6 +191,8 @@ final class client_test extends advanced_testcase {
             'no scheme'   => ['shula.invalid/api/v1/webhook/moodle/'],
             'other scheme' => ['ftp://shula.invalid/'],
             'no host'     => ['https:///api/v1/webhook/moodle/'],
+            'user'        => ['https://user@shula.invalid/x'],
+            'user and password' => ['https://user:pass@shula.invalid/x'],
         ];
     }
 
