@@ -10,6 +10,7 @@ Semantic Versioning.
 ### Changed
 
 * Prepare the package and documentation for Moodle Marketplace submission. No runtime behavior changed.
+* Remove the plugin Composer manifest; installation uses Moodle's plugin installer and `version.php` metadata.
 
 ## [2.0.0] - 2026-11-02
 

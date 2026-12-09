@@ -19,7 +19,6 @@ default:
 include:
   - template: Security/SAST.gitlab-ci.yml
   - template: Security/Secret-Detection.gitlab-ci.yml
-  - template: Composer.gitlab-ci.yml
   - component: $CI_SERVER_FQDN/Developers/moodle-plugins/moodle-plugin-gitlab-ci/moodleplugin-ci@~latest
     inputs:
       stage: test

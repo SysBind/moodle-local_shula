@@ -34,10 +34,11 @@ Create the ZIP from the release commit or tag so the archive matches the reviewe
 git archive --format=zip --prefix=shula/ --output=local_shula-2.0.1.zip HEAD
 ```
 
-The `.gitattributes` rules exclude CI configuration, Composer metadata, tests, and `docs/marketplace.md`; runtime files, `README.md`, `CHANGELOG.md`, and `LICENSE` remain in the ZIP. Inspect the archive before uploading and use the exact artifact that passes Marketplace validation.
+The `.gitattributes` rules exclude CI configuration, tests, and `docs/marketplace.md`; runtime files, `README.md`, `CHANGELOG.md`, and `LICENSE` remain in the ZIP. The plugin has no Composer manifest or Composer installation step; Moodle reads its requirements from `version.php`. Inspect the archive before uploading and use the exact artifact that passes Marketplace validation.
 
 ## Validation status
 
 - Repository metadata and release notes are kept in sync by `tests/packaging_test.php`.
-- `.github/workflows/ci.yml` runs Moodle plugin CI against Moodle 4.5, PHP 8.1–8.3, MariaDB, and PostgreSQL; `.gitlab-ci.yml` is retained.
-- Local PHPUnit, Composer, PHP syntax, and database checks still need to run in an environment with PHP/Composer and Moodle's supported database services. Marketplace review, screenshots, reviewer access, public issue tracker access, service classification, and final account submission remain owner actions.
+- `.github/workflows/ci.yml` runs Moodle plugin CI against Moodle 4.5, PHP 8.1–8.3, MariaDB, and PostgreSQL; `.gitlab-ci.yml` retains Moodle plugin CI without the Composer package build template.
+- CI uses Composer only to install the separate `moodlehq/moodle-plugin-ci` tool and Moodle's test dependencies, not to install Moodle core or this plugin as Composer packages.
+- Local PHPUnit, PHP syntax, and database checks still need to run in an environment with PHP and Moodle's supported database services. Marketplace review, screenshots, reviewer access, public issue tracker access, service classification, and final account submission remain owner actions.

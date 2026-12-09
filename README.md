@@ -8,8 +8,8 @@ teacher-provided content whenever they change, so the tutor works from the curre
 in Moodle's courses and shows nothing on Moodle's pages.
 
 Requires Moodle 4.5, the only Moodle version this release declares support for in `version.php`. The plugin is
-licensed under GNU GPL v3 or later. No Composer command or third-party library is needed to install or run the
-plugin; Composer is used only for development and testing.
+licensed under GNU GPL v3 or later. Installation uses Moodle's plugin installer or the `local/shula` directory;
+the plugin has no Composer dependencies or third-party libraries to install.
 
 ---
 
