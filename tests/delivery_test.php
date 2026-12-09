@@ -68,8 +68,8 @@ final class delivery_test extends advanced_testcase {
     }
 
     /**
-     * A task finding its course locked by another waits through core's soft
-     * retry, sending nothing and failing nothing, so Moodle runs it later.
+     * A task finding its course locked by another is deferred, sending
+     * nothing and failing nothing: a copy of it runs a minute later.
      *
      * @return void
      */
@@ -92,7 +92,10 @@ final class delivery_test extends advanced_testcase {
             $held->release();
         }
         $this->assertSame([], $task->sent);
-        $this->assertSame(60, $task->get_soft_retry_delay());
+        $copy = $this->deferred_copy(quick_lock_send_webhook::class);
+        $this->assertSame(self::NOW + 60, (int)$copy->nextruntime);
+        $this->assertSame(11, (int)$copy->attemptsavailable);
+        $this->assertSame($task->get_custom_data_as_string(), $copy->customdata);
         $this->assertStringContainsString("another task is sending course {$course->id}", $trace);
 
         // Released, the lock lets the task through, and the task frees it again.
@@ -101,23 +104,23 @@ final class delivery_test extends advanced_testcase {
             'cmid' => null, 'modname' => null]);
         $this->run_task($task);
         $this->assertCount(1, $task->sent);
-        $this->assertNull($task->get_soft_retry_delay());
+        $this->deferred_copy(quick_lock_send_webhook::class);
         $again = \core\lock\lock_config::get_lock_factory('local_shula')->get_lock('course_' . $course->id, 0);
         $this->assertNotFalse($again);
         $again->release();
     }
 
     /**
-     * A 408 or 429 defers the task through core's soft retry, after the delay
-     * Shula asked for, capped at an hour; without one, core's own backoff.
+     * A 408 or 429 defers the task, after the delay Shula asked for, capped
+     * at an hour; without one, after the backoff's first minute.
      *
      * @dataProvider deferral_provider
      * @param int      $status     The HTTP status.
      * @param int|null $retryafter The Retry-After seconds Shula sent.
-     * @param int|null $expected   The soft retry delay the task sets.
+     * @param int      $expected   The delay before the deferred copy runs.
      * @return void
      */
-    public function test_a_throttled_payload_is_deferred(int $status, ?int $retryafter, ?int $expected): void {
+    public function test_a_throttled_payload_is_deferred(int $status, ?int $retryafter, int $expected): void {
         $course = $this->getDataGenerator()->create_course();
 
         foreach ($this->tasks_for($course) as $task) {
@@ -126,7 +129,9 @@ final class delivery_test extends advanced_testcase {
 
             $this->assertCount(1, $task->sent, get_class($task));
             $this->assertStringContainsString("deferred (HTTP {$status})", $trace);
-            $this->assertSame($expected, $task->get_soft_retry_delay(), get_class($task));
+            $copy = $this->deferred_copy(get_class($task));
+            $this->assertSame(self::NOW + $expected, (int)$copy->nextruntime, get_class($task));
+            $this->assertSame(11, (int)$copy->attemptsavailable, get_class($task));
         }
         $this->assertFalse(course_registry::is_known((int)$course->id));
     }
@@ -139,10 +144,103 @@ final class delivery_test extends advanced_testcase {
     public static function deferral_provider(): array {
         return [
             '429 with a delay'       => [429, 120, 120],
-            '429 without a delay'    => [429, null, null],
+            '429 without a delay'    => [429, null, 60],
             '408 with a long delay'  => [408, 86400, 3600],
             '429 with a zero delay'  => [429, 0, 1],
         ];
+    }
+
+    /**
+     * Without a Retry-After, the wait doubles with each attempt the task has
+     * spent.
+     *
+     * @return void
+     */
+    public function test_a_deferral_backs_off_with_the_attempts_spent(): void {
+        $course = $this->getDataGenerator()->create_course();
+        [$task] = $this->tasks_for($course);
+        $task->set_attempts_available(5);
+        $task->refusal = new webhook_failed_exception(429);
+
+        $this->run_task($task);
+
+        $copy = $this->deferred_copy(get_class($task));
+        $this->assertSame(self::NOW + 60 * 2 ** 7, (int)$copy->nextruntime);
+        $this->assertSame(4, (int)$copy->attemptsavailable);
+        $this->assertSame(self::NOW, (int)$copy->timecreated);
+    }
+
+    /**
+     * A task with no attempt left to spend fails rather than deferring, so
+     * core records it as failed.
+     *
+     * @return void
+     */
+    public function test_a_deferral_without_attempts_left_fails(): void {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course();
+        [$task] = $this->tasks_for($course);
+        $task->set_attempts_available(1);
+        $task->refusal = new webhook_failed_exception(429, 30);
+
+        try {
+            $this->run_task($task);
+            $this->fail('The task should have failed.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('task_deferred_too_often', $e->errorcode);
+        }
+        $this->assertCount(1, $task->sent);
+        $this->assertSame(0, $DB->count_records('task_adhoc', ['classname' => '\\' . get_class($task)]));
+    }
+
+    /**
+     * A deferred copy keeps the queue time and user of the task it replaces,
+     * so a deletion still reports the time of the change.
+     *
+     * @return void
+     */
+    public function test_a_deferred_copy_keeps_the_queue_time(): void {
+        global $DB;
+        [$course, $cmid] = $this->course_with_page();
+        course_registry::remember((int)$course->id);
+        $user = $this->getDataGenerator()->create_user();
+
+        $task = new recording_send_webhook();
+        $task->set_userid((int)$user->id);
+        $task = $this->queued_kind('course_deletion', $course, $cmid, $task);
+        $DB->set_field('task_adhoc', 'timecreated', self::NOW - 600, ['id' => $task->get_id()]);
+        $task->refusal = new webhook_failed_exception(429, 30);
+
+        $this->run_task($task);
+        $DB->delete_records('task_adhoc', ['id' => $task->get_id()]);
+
+        $copy = $this->deferred_copy(recording_send_webhook::class);
+        $this->assertSame(self::NOW - 600, (int)$copy->timecreated);
+        $this->assertSame((int)$user->id, (int)$copy->userid);
+        $this->assertSame(self::NOW + 30, (int)$copy->nextruntime);
+        $this->assertSame($task->get_custom_data_as_string(), $copy->customdata);
+    }
+
+    /**
+     * A queued task whose queue row is already gone gives its copy the
+     * current time.
+     *
+     * @return void
+     */
+    public function test_a_deferred_copy_of_a_task_without_a_row_is_queued_now(): void {
+        global $DB;
+        [$course, $cmid] = $this->course_with_page();
+        course_registry::remember((int)$course->id);
+
+        $task = $this->queued_kind('course_deletion', $course, $cmid);
+        $DB->delete_records('task_adhoc', ['id' => $task->get_id()]);
+        $task->refusal = new webhook_failed_exception(408, 30);
+
+        $this->run_task($task);
+
+        $copy = $this->deferred_copy(recording_send_webhook::class);
+        $this->assertSame(self::NOW, (int)$copy->timecreated);
+        $this->assertSame(self::NOW + 30, (int)$copy->nextruntime);
     }
 
     /**
@@ -609,9 +707,15 @@ final class delivery_test extends advanced_testcase {
      * @param string    $kind   What the task sends.
      * @param \stdClass $course The course.
      * @param int       $cmid   The page.
+     * @param recording_send_webhook|null $webhook The send_webhook task to queue, or null for a new one.
      * @return \core\task\adhoc_task The queued task.
      */
-    private function queued_kind(string $kind, \stdClass $course, int $cmid): \core\task\adhoc_task {
+    private function queued_kind(
+        string $kind,
+        \stdClass $course,
+        int $cmid,
+        ?recording_send_webhook $webhook = null
+    ): \core\task\adhoc_task {
         global $DB;
         $courseid = (int)$course->id;
         $sectionid = (int)$DB->get_field('course_sections', 'id', ['course' => $courseid, 'section' => 1]);
@@ -636,7 +740,7 @@ final class delivery_test extends advanced_testcase {
                     ['event_type' => $kind, 'courseid' => $courseid, 'cmid' => $cmid, 'modname' => 'lti']
                 );
             case 'course_deletion':
-                return $this->queued(new recording_send_webhook(), ['event_type' => 'lti_tool_deleted',
+                return $this->queued($webhook ?? new recording_send_webhook(), ['event_type' => 'lti_tool_deleted',
                     'courseid' => $courseid, 'cmid' => null, 'modname' => 'course',
                     'course_item' => ['moodle_course_id' => $courseid]]);
             default:
@@ -658,6 +762,19 @@ final class delivery_test extends advanced_testcase {
         $task->set_custom_data($data);
         $task->set_id((int)\core\task\manager::queue_adhoc_task($task));
         return $task;
+    }
+
+    /**
+     * Returns the one copy a deferral queued, for a task class.
+     *
+     * @param string $classname The task's class.
+     * @return \stdClass The copy's queue row.
+     */
+    private function deferred_copy(string $classname): \stdClass {
+        global $DB;
+        $rows = $DB->get_records('task_adhoc', ['classname' => '\\' . ltrim($classname, '\\')]);
+        $this->assertCount(1, $rows);
+        return reset($rows);
     }
 
     /**

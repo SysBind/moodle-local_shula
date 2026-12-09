@@ -39,6 +39,7 @@ $string['privacy:metadata:shula:materials'] = 'Page and label text, activity des
 $string['privacy:metadata:shula:site'] = 'The address of this Moodle site and the institution id Shula assigned to it.';
 $string['privacy:metadata:shula:structure'] = 'Each section\'s id, number, name, summary and visibility, and each activity\'s id, name, type and visibility.';
 $string['task_bulk_sync'] = 'Shula AI: Process Course Bulk Sync';
+$string['task_deferred_too_often'] = 'The Shula task was deferred until it had no attempts left, so it is recorded as failed.';
 $string['task_send_section_webhook'] = 'Shula AI: Send Section Webhook';
 $string['task_send_webhook'] = 'Shula AI: Send Individual File Webhook';
 $string['webhook_endpoint'] = 'Webhook Endpoint';

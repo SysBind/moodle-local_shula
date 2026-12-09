@@ -80,9 +80,9 @@ trait delivery {
      *
      * Two tasks for the same course never build and send at the same time, so
      * Shula receives one course's messages in the order they were built. When
-     * the lock stays busy the work is not run: the task is deferred through
-     * core's soft retry, a wait rather than a failure, so a burst of edits in
-     * one course does not log failed tasks or grow core's fail delay.
+     * the lock stays busy the work is not run: the task is deferred (see
+     * defer()), a wait rather than a failure, so a burst of edits in one
+     * course does not log failed tasks or grow core's fail delay.
      *
      * @param int      $courseid The course id.
      * @param callable $work     The work to run.
@@ -93,7 +93,7 @@ trait delivery {
         $lock = $factory->get_lock('course_' . $courseid, static::LOCK_TIMEOUT);
         if (!$lock) {
             mtrace("Shula: another task is sending course {$courseid}. The task will be retried later.");
-            $this->set_soft_retry_delay(self::BUSY_RETRY_DELAY);
+            $this->defer(self::BUSY_RETRY_DELAY);
             return;
         }
         try {
@@ -141,8 +141,8 @@ trait delivery {
      * Sends a payload and applies the response policy.
      *
      * - A 2xx is delivered.
-     * - A 408 or 429 defers the task through core's soft retry, after the
-     *   delay the response asked for (capped), or core's backoff.
+     * - A 408 or 429 defers the task (see defer()), after the delay the
+     *   response asked for (capped), or an exponential backoff.
      * - Any other 3xx or 4xx is a payload Shula will never accept: dropped.
      * - Anything else (a 5xx, no response) is thrown, so Moodle retries.
      *
@@ -164,7 +164,7 @@ trait delivery {
                 if ($retryafter !== null) {
                     $retryafter = max(1, min(self::MAX_RETRY_AFTER, $retryafter));
                 }
-                $this->set_soft_retry_delay($retryafter);
+                $this->defer($retryafter);
                 mtrace("Shula: '{$eventtype}' deferred (HTTP {$status}). The task will be retried later.");
                 return self::DEFERRED;
             }
@@ -178,6 +178,50 @@ trait delivery {
                 return self::DROPPED;
             }
             throw $e;
+        }
+    }
+
+    /**
+     * Runs the task again after a delay, without recording a failure.
+     *
+     * Moodle 4.5 has no soft retry for adhoc tasks, so the task queues a copy
+     * of itself, with the same custom data and user, to run after the delay,
+     * and this run then completes. The copy has one attempt fewer and keeps
+     * this run's queue time, so a deletion still reports the time of the
+     * change. A task with no attempt left to spend fails instead, so core
+     * records it as failed rather than deferring it forever.
+     *
+     * Without a delay, the wait starts at one minute and doubles with each
+     * attempt spent, as core's fail delay does.
+     *
+     * @param int|null $delay Seconds to wait, or null for the backoff.
+     * @return void
+     * @throws \moodle_exception When the task has no attempt left.
+     */
+    protected function defer(?int $delay): void {
+        global $DB;
+
+        $attempts = $this->get_attempts_available();
+        if ($attempts <= 1) {
+            throw new \moodle_exception('task_deferred_too_often', 'local_shula');
+        }
+        if ($delay === null) {
+            $delay = MINSECS * 2 ** max(0, 12 - $attempts);
+        }
+
+        $next = new static();
+        $next->set_custom_data_as_string($this->get_custom_data_as_string());
+        $next->set_userid($this->get_userid());
+        $next->set_attempts_available($attempts - 1);
+        $next->set_next_run_time(\core\di::get(\core\clock::class)->time() + $delay);
+        $nextid = \core\task\manager::queue_adhoc_task($next);
+
+        $id = (int)$this->get_id();
+        if ($id > 0) {
+            $timecreated = $DB->get_field('task_adhoc', 'timecreated', ['id' => $id]);
+            if ($timecreated) {
+                $DB->set_field('task_adhoc', 'timecreated', $timecreated, ['id' => $nextid]);
+            }
         }
     }
 
