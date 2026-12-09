@@ -33,6 +33,11 @@ namespace local_shula\task;
  * Handles the dispatching of various webhook events to the Shula backend.
  */
 class send_webhook extends \core\task\adhoc_task {
+    use delivery;
+
+    /** Event types that report current state, so a newer identical task covers them. */
+    private const COALESCED = ['file_created', 'file_updated', 'course_sync', 'lti_tool_check'];
+
     /**
      * Returns the name of the task for display in the Moodle UI.
      *
@@ -49,31 +54,67 @@ class send_webhook extends \core\task\adhoc_task {
      */
     public function execute() {
         $data = $this->get_custom_data();
-        $eventtype = $data->event_type;
-        $cmid = $data->cmid;
-        $courseid = $data->courseid;
-        $modname = $data->modname ?? 'unknown';
+        $eventtype = (string)($data->event_type ?? '');
+        $courseid = (int)($data->courseid ?? 0);
 
         $institutionid = get_config('local_shula', 'shula_institution_id');
         if (!$institutionid) {
             return;
         }
 
+        if (in_array($eventtype, self::COALESCED, true) && $this->is_superseded()) {
+            mtrace("Shula: a newer identical '{$eventtype}' task for course {$courseid} is queued. Skipping this one.");
+            return;
+        }
+
+        $this->with_course_lock($courseid, function () use ($data, $eventtype, $courseid, $institutionid): void {
+            $this->dispatch($data, $eventtype, $courseid, (string)$institutionid);
+        });
+    }
+
+    /**
+     * Builds and sends the payload, holding the course's lock.
+     *
+     * @param \stdClass $data          The task's custom data.
+     * @param string    $eventtype     The event type.
+     * @param int       $courseid      The course id.
+     * @param string    $institutionid The institution id.
+     * @return void
+     */
+    private function dispatch(\stdClass $data, string $eventtype, int $courseid, string $institutionid): void {
+        $cmid = isset($data->cmid) ? (int)$data->cmid : null;
+        $modname = (string)($data->modname ?? 'unknown');
+
         // A deletion notice carries the course as it was; every other event
         // reads it now. A course deleted, or marked for deletion, since the
         // event was queued leaves nothing to report.
-        if (isset($data->course_item) && $data->course_item) {
-            $courseitem = (array)$data->course_item;
-        } else {
-            $course = \local_shula\service\course_guard::live_course((int)$courseid);
-            if (!$course) {
-                mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
-                return;
-            }
-            $courseitem = \local_shula\service\payload_builder::build_course_item($course);
+        if ($eventtype === 'lti_tool_deleted' && !empty($data->course_item)) {
+            $payload = [
+                'event_type'     => $eventtype,
+                'institution_id' => $institutionid,
+                'course'         => (array)$data->course_item,
+                'occurred_at'    => $this->occurred_at(),
+            ];
+            // No remember(): the notice goes out as the course is deleted, and
+            // remembering it would bring back the row the deletion removes.
+            $this->deliver($payload, $eventtype);
+            return;
         }
 
-        $payload = null;
+        $course = \local_shula\service\course_guard::live_course($courseid);
+        if (!$course) {
+            mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
+            return;
+        }
+
+        if ($eventtype === 'lti_tool_check') {
+            $eventtype = $this->resolve_lti_check($courseid, $cmid);
+            if ($eventtype === null) {
+                return;
+            }
+        }
+
+        $courseitem = \local_shula\service\payload_builder::build_course_item($course);
 
         if ($eventtype === 'lti_tool_deleted' || $eventtype === 'course_sync') {
             // Course-level events.
@@ -93,13 +134,8 @@ class send_webhook extends \core\task\adhoc_task {
         } else {
             // A created or updated module, read from the database, so it must
             // still exist.
-            $courserecord = \local_shula\service\course_guard::live_course((int)$courseid);
-            if (!$courserecord) {
-                mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
-                return;
-            }
-            $modinfo = get_fast_modinfo($courserecord);
-            if (!isset($modinfo->cms[$cmid])) {
+            $modinfo = get_fast_modinfo($course);
+            if ($cmid === null || !isset($modinfo->cms[$cmid])) {
                 mtrace("Shula: cmid {$cmid} not found in modinfo, skipping.");
                 return;
             }
@@ -109,59 +145,48 @@ class send_webhook extends \core\task\adhoc_task {
 
             $sectioninfo = $modinfo->get_section_info($cm->sectionnum);
 
-            // The section without its other modules, to keep the payload small.
-            $sectionitem = \local_shula\service\payload_builder::build_section_item($sectioninfo, $modinfo, false);
-            $moduleitem = \local_shula\service\payload_builder::build_module_item($cm);
-
             $payload = [
                 // The module was created or updated.
                 'event_type'     => $eventtype,
                 'institution_id' => $institutionid,
                 'course'         => $courseitem,
-                'section'        => $sectionitem,
-                'module'         => $moduleitem,
+                // The section without its other modules, to keep the payload small.
+                'section'        => \local_shula\service\payload_builder::build_section_item($sectioninfo, $modinfo, false),
+                'module'         => \local_shula\service\payload_builder::build_module_item($cm),
             ];
         }
+        $payload['occurred_at'] = $this->occurred_at();
 
-        if ($payload) {
-            try {
-                $delivered = $this->send_payload($payload);
-            } catch (\moodle_exception $e) {
-                // A 4xx is a payload Shula will never accept: drop the task
-                // rather than retry it. The status is the exception's $a.
-                if ($e->errorcode === 'webhook_failed' && is_numeric($e->a) && $e->a >= 400 && $e->a < 500) {
-                    mtrace("Shula: Bad request payload (HTTP {$e->a}). Dropping task to prevent queue stall.");
-                    return;
-                }
-
-                // Anything else (a 5xx, no response) is thrown, so Moodle
-                // retries the task later.
-                throw $e;
-            }
-
-            // Shula now holds data for this course, so deleting the course later
-            // must reach Shula. Not for a deletion notice: it goes out as the
-            // course is deleted, and remembering it would bring back the row the
-            // deletion removes.
-            if ($delivered && $eventtype !== 'lti_tool_deleted') {
-                \local_shula\service\course_registry::remember((int)$courseid);
-            }
+        // Shula now holds data for this course, so deleting the course later
+        // must reach Shula. Not for the end of Shula in a course.
+        if ($this->deliver($payload, $eventtype) === self::DELIVERED && $eventtype !== 'lti_tool_deleted') {
+            $this->remember_live_course($courseid);
         }
     }
 
     /**
-     * Sends one payload to Shula.
+     * Decides what the removal of an External tool activity means for Shula.
      *
-     * A seam: the tests subclass this task to record a payload, or refuse it,
-     * without a live Shula.
+     * Read when the task runs, so a burst of changes in the course is judged
+     * on its final state.
      *
-     * @param array $payload The webhook payload.
-     * @return bool True when Shula accepted the payload, false when the plugin
-     *              is not configured to send it.
-     * @throws \moodle_exception From client::send(), for any payload Shula did
-     *                           not accept.
+     * @param int      $courseid The course id.
+     * @param int|null $cmid     The removed activity's course module id.
+     * @return string|null file_deleted when the course still uses Shula,
+     *                     lti_tool_deleted when Shula held data for a course
+     *                     that no longer uses it, null when there is nothing
+     *                     to report.
      */
-    protected function send_payload(array $payload): bool {
-        return \local_shula\service\client::send($payload);
+    private function resolve_lti_check(int $courseid, ?int $cmid): ?string {
+        $identifier = (string)get_config('local_shula', 'shula_lti_identifier');
+        if ($identifier !== '' && \local_shula\service\shula_lti::course_uses_shula_lti($courseid, $identifier)) {
+            // Another Shula tool remains: the activity is reported like any other.
+            return $cmid ? 'file_deleted' : null;
+        }
+        if (!\local_shula\service\course_registry::is_known($courseid)) {
+            mtrace("Shula: course {$courseid} never reached Shula. Nothing to withdraw.");
+            return null;
+        }
+        return 'lti_tool_deleted';
     }
 }

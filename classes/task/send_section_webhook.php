@@ -33,6 +33,8 @@ namespace local_shula\task;
  * Lightweight adhoc task that sends a section-level payload to Shula.
  */
 class send_section_webhook extends \core\task\adhoc_task {
+    use delivery;
+
     /**
      * Returns the name of the task for display in the Moodle UI.
      *
@@ -48,13 +50,11 @@ class send_section_webhook extends \core\task\adhoc_task {
      * Processes section-level events and dispatches the relevant data to the Shula backend.
      */
     public function execute() {
-        global $DB;
-
         $data = $this->get_custom_data();
-        $courseid = $data->courseid;
-        $sectionid = $data->sectionid;
+        $courseid = (int)($data->courseid ?? 0);
+        $sectionid = (int)($data->sectionid ?? 0);
         // For example 'section_updated'.
-        $action = $data->action;
+        $action = (string)($data->action ?? '');
 
         $institutionid = get_config('local_shula', 'shula_institution_id');
         if (!$institutionid) {
@@ -62,11 +62,35 @@ class send_section_webhook extends \core\task\adhoc_task {
             return;
         }
 
+        // A created or updated section is sent as it is when the task runs, so
+        // a newer identical task covers this one. A deletion is never skipped.
+        if ($action !== 'section_deleted' && $this->is_superseded()) {
+            mtrace("Shula: a newer identical '{$action}' task for course {$courseid} is queued. Skipping this one.");
+            return;
+        }
+
         mtrace("Shula: Starting section webhook task for section ID {$sectionid} in course {$courseid}");
+
+        $this->with_course_lock($courseid, function () use ($courseid, $sectionid, $action, $institutionid): void {
+            $this->dispatch($courseid, $sectionid, $action, (string)$institutionid);
+        });
+    }
+
+    /**
+     * Builds and sends the payload, holding the course's lock.
+     *
+     * @param int    $courseid      The course id.
+     * @param int    $sectionid     The section id.
+     * @param string $action        The section action.
+     * @param string $institutionid The institution id.
+     * @return void
+     */
+    private function dispatch(int $courseid, int $sectionid, string $action, string $institutionid): void {
+        global $DB;
 
         // A course deleted, or marked for deletion, since the event was queued
         // leaves nothing to report.
-        $course = \local_shula\service\course_guard::live_course((int)$courseid);
+        $course = \local_shula\service\course_guard::live_course($courseid);
         if (!$course) {
             mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
             return;
@@ -79,11 +103,11 @@ class send_section_webhook extends \core\task\adhoc_task {
                 'event_type'     => $action,
                 'institution_id' => $institutionid,
                 'course'         => $courseitem,
-                'section_id'     => (int)$sectionid,
+                'section_id'     => $sectionid,
             ];
         } else {
             // A created or updated section, sent with all its modules.
-            $sectionrecord = $DB->get_record('course_sections', ['id' => $sectionid]);
+            $sectionrecord = $DB->get_record('course_sections', ['id' => $sectionid, 'course' => $courseid]);
             if (!$sectionrecord) {
                 mtrace("Shula: Section not found in DB, skipping.");
                 return;
@@ -100,43 +124,12 @@ class send_section_webhook extends \core\task\adhoc_task {
                 'section'        => $sectionitem,
             ];
         }
-
-        // One try for every action, section_deleted included: a 4xx is a
-        // payload Shula will never accept, whichever action carried it.
-        try {
-            $delivered = $this->send_payload($payload);
-        } catch (\moodle_exception $e) {
-            // The status is the exception's $a.
-            if ($e->errorcode === 'webhook_failed' && is_numeric($e->a) && $e->a >= 400 && $e->a < 500) {
-                mtrace("Shula: Bad request payload (HTTP {$e->a}). Dropping task to prevent queue stall.");
-                return;
-            }
-
-            // Anything else (a 5xx, no response) is thrown, so Moodle retries
-            // the task later.
-            throw $e;
-        }
+        $payload['occurred_at'] = $this->occurred_at();
 
         // Shula now holds data for this course, so deleting the course later
         // must reach Shula.
-        if ($delivered) {
-            \local_shula\service\course_registry::remember((int)$courseid);
+        if ($this->deliver($payload, $action) === self::DELIVERED) {
+            $this->remember_live_course($courseid);
         }
-    }
-
-    /**
-     * Sends one payload to Shula.
-     *
-     * A seam: the tests subclass this task to record a payload, or refuse it,
-     * without a live Shula.
-     *
-     * @param array $payload The webhook payload.
-     * @return bool True when Shula accepted the payload, false when the plugin
-     *              is not configured to send it.
-     * @throws \moodle_exception From client::send(), for any payload Shula did
-     *                           not accept.
-     */
-    protected function send_payload(array $payload): bool {
-        return \local_shula\service\client::send($payload);
     }
 }

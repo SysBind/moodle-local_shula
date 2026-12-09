@@ -35,6 +35,13 @@
  */
 class restore_local_shula_plugin extends restore_local_plugin {
     /**
+     * @var array What each restore found for each course it added to, keyed
+     *            by restore id and course id: true once a bulk sync is queued
+     *            or pending, false while the course did not use Shula.
+     */
+    private static array $synced = [];
+
+    /**
      * Declares the plugin's path at the activity level.
      *
      * The plugin backs nothing up, so no backup holds this path. Core calls
@@ -65,6 +72,10 @@ class restore_local_shula_plugin extends restore_local_plugin {
      * activity, to the course_module_created that core fires for the copy; an
      * import-mode backup is never written to a file, so its mode marks it.
      *
+     * Core calls this once per restored activity. Each restore checks a course
+     * once; it checks again only for a restored External tool activity, which
+     * may be the one that makes the course use Shula.
+     *
      * @return void
      */
     protected function after_restore_module() {
@@ -72,6 +83,13 @@ class restore_local_shula_plugin extends restore_local_plugin {
         if ($info->type === backup::TYPE_1COURSE || (int)$info->mode === backup::MODE_IMPORT) {
             return;
         }
-        \local_shula\observer::sync_restored_course((int)$this->task->get_courseid());
+
+        $courseid = (int)$this->task->get_courseid();
+        $key = $this->task->get_restoreid() . ':' . $courseid;
+        $state = self::$synced[$key] ?? null;
+        if ($state === true || ($state === false && $this->task->get_modulename() !== 'lti')) {
+            return;
+        }
+        self::$synced[$key] = \local_shula\observer::sync_restored_course($courseid);
     }
 }

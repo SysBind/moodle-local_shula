@@ -47,6 +47,9 @@ class task_dedupe {
      */
     public const COMPARE_LENGTH = 1024;
 
+    /** The condition core's own task selection uses for a task it will still run. */
+    private const STILL_RUNS = '(attemptsavailable > 0 OR attemptsavailable IS NULL)';
+
     /**
      * Reports whether an identical task is already pending.
      *
@@ -70,15 +73,48 @@ class task_dedupe {
     public static function is_pending(string $classname, array $customdata): bool {
         global $DB;
 
-        $json = json_encode($customdata);
+        [$where, $params] = self::identical($classname, json_encode($customdata));
+        return $DB->record_exists_select('task_adhoc', $where, $params);
+    }
+
+    /**
+     * Reports whether an identical task queued after a given one is pending.
+     *
+     * The running task uses it to leave the work to that newer task, which
+     * will read the same current state when it runs.
+     *
+     * @param string $classname  The fully qualified task class name.
+     * @param string $customdata The custom data, as the queue stores it.
+     * @param int    $id         The running task's id.
+     * @return bool True when a newer exact duplicate is queued and will still run.
+     */
+    public static function newer_is_pending(string $classname, string $customdata, int $id): bool {
+        global $DB;
+
+        [$where, $params] = self::identical($classname, $customdata);
+        $params['id'] = $id;
+        return $DB->record_exists_select('task_adhoc', $where . ' AND id > :id', $params);
+    }
+
+    /**
+     * Builds the condition for a pending task identical to one described.
+     *
+     * Through sql_compare_text(), because customdata is a TEXT column: an
+     * equality condition on one raises dml_exception on some databases.
+     *
+     * @param string $classname The fully qualified task class name.
+     * @param string $json      The custom data as JSON.
+     * @return array The WHERE clause and its parameters.
+     */
+    private static function identical(string $classname, string $json): array {
+        global $DB;
+
         $comparison = $DB->sql_compare_text('customdata', self::COMPARE_LENGTH)
             . ' = ' . $DB->sql_compare_text(':customdata', self::COMPARE_LENGTH);
 
-        return $DB->record_exists_select(
-            'task_adhoc',
-            'classname = :classname AND ' . $comparison
-                . ' AND timestarted IS NULL AND (attemptsavailable > 0 OR attemptsavailable IS NULL)',
-            ['classname' => $classname, 'customdata' => $json]
-        );
+        return [
+            'classname = :classname AND ' . $comparison . ' AND timestarted IS NULL AND ' . self::STILL_RUNS,
+            ['classname' => $classname, 'customdata' => $json],
+        ];
     }
 }
