@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * The design-system inventory of a Moodle core, and the plugin's use of it.
  *
@@ -23,8 +24,6 @@
  */
 
 namespace local_shula\devtools;
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Class mds_inventory
@@ -112,9 +111,9 @@ final class mds_inventory {
     /**
      * Returns the used classes missing from an inventory.
      *
-     * @param string[]                $inventory The inventory.
-     * @param array<string, string[]> $usage     The plugin's use.
-     * @return array<string, string[]> The missing classes, with where they are used.
+     * @param string[] $inventory The inventory.
+     * @param array    $usage     The plugin's use: the files of each class.
+     * @return array The missing classes, with the files using each one.
      */
     public static function missing(array $inventory, array $usage): array {
         return array_diff_key($usage, array_flip($inventory));

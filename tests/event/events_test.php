@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Tests for the Shula AI events.
  *
@@ -79,8 +80,12 @@ final class events_test extends advanced_testcase {
             'category_enabled' => ['category_enabled', 'cat', ['previous' => 'inherit'], 'u'],
             'category_disabled' => ['category_disabled', 'cat', ['previous' => '1', 'scope' => 'reset'], 'u'],
             'category_inherit_set' => ['category_inherit_set', 'cat', ['previous' => '0'], 'u'],
-            'category_subtree_reset' => ['category_subtree_reset', 'cat', ['categoriescleared' => 2, 'coursescleared' => 1, 'cmscleared' => 3], 'd'],
-            'category_reset_confirmation_viewed' => ['category_reset_confirmation_viewed', 'cat', ['categories' => 2, 'courses' => 5], 'r'],
+            'category_subtree_reset' => [
+                'category_subtree_reset', 'cat', ['categoriescleared' => 2, 'coursescleared' => 1, 'cmscleared' => 3], 'd',
+            ],
+            'category_reset_confirmation_viewed' => [
+                'category_reset_confirmation_viewed', 'cat', ['categories' => 2, 'courses' => 5], 'r',
+            ],
             'course_setting_viewed' => ['course_setting_viewed', 'course', ['editable' => true], 'r'],
             'course_setting_updated' => ['course_setting_updated', 'course', ['previous' => 'follow', 'new' => 'disabled'], 'u'],
             'course_shula_disabled' => ['course_shula_disabled', 'course', [], 'u'],
