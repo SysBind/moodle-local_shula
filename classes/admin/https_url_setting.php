@@ -64,15 +64,18 @@ class https_url_setting extends \admin_setting_configtext {
     }
 
     /**
-     * Reports whether a URL uses https and names a host.
+     * Reports whether a URL uses https, names a host, and carries no user
+     * name or password.
      *
      * @param string $url The URL.
-     * @return bool True for an https URL with a host.
+     * @return bool True for an https URL with a host and no user part.
      */
     public static function is_https_url(string $url): bool {
         $parts = parse_url($url);
         return is_array($parts)
             && strtolower($parts['scheme'] ?? '') === 'https'
-            && ($parts['host'] ?? '') !== '';
+            && ($parts['host'] ?? '') !== ''
+            && !isset($parts['user'])
+            && !isset($parts['pass']);
     }
 }
