@@ -2,8 +2,8 @@
 
 ## 1. Core Platform & Runtime
 - **Target Platform**: Moodle LMS 5.3 (`MOODLE_503_STABLE`, branch 503)
-- **Minimum Core Version**: `2026100200`
-- **Supported Branches**: `[405, 503]` (Moodle 4.5 LTS through Moodle 5.3+)
+- **Minimum Core Version**: `2026100500` (Moodle 5.3)
+- **Supported Branches**: `[503, 503]` (Moodle 5.3; Moodle 4.5 LTS is served by `MOODLE_405_STABLE`)
 - **PHP Version**: PHP 8.4+
 - **Coding Standard**: Moodle Coding Style (`moodle-peer-review`, `phpcs --standard=moodle`)
 
@@ -21,7 +21,7 @@ Per SysBind and Moodle architecture guidelines:
 - **Hook Subsystem**: `\core_course\hook\before_course_deleted` listener registered via `db/hooks.php`.
 - **Events Subsystem**: Observers registered via `db/events.php` handling course, module, section, and recycle bin lifecycle events.
 - **Task Management**: Asynchronous background dispatching through `\core\task\adhoc_task`.
-- **Privacy Subsystem**: `\core_privacy\local\metadata\null_provider` interface compliance.
+- **Privacy Subsystem**: `\core_privacy\local\metadata\provider` and `\core_privacy\local\request\core_userlist_provider`, declaring the `shula_backend` external location.
 - **Backup & Restore**: Moodle 2 restore step controller (`restore_local_shula_plugin.class.php`).
 
 ---

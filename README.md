@@ -1,8 +1,8 @@
 # Shula AI for Moodle (local_shula)
 
-[![pipeline status](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/pipeline.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![coverage report](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/coverage.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![Latest Release](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/badges/release.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/releases)
+[![pipeline status](https://github.com/SysBind/moodle-local_shula/actions/workflows/ci.yml/badge.svg?branch=MOODLE_503_STABLE)](https://github.com/SysBind/moodle-local_shula/actions/workflows/ci.yml?query=branch%3AMOODLE_503_STABLE)
+[![coverage report](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSysBind%2Fmoodle-local_shula%2Fbadges%2Fcoverage-MOODLE_503_STABLE.json)](https://github.com/SysBind/moodle-local_shula/actions/workflows/ci.yml?query=branch%3AMOODLE_503_STABLE)
+[![Latest Release](https://img.shields.io/github/v/release/SysBind/moodle-local_shula)](https://github.com/SysBind/moodle-local_shula/releases)
 
 
 Connects a Moodle site to Shula, an AI tutor that students and teachers open through an External tool (LTI)
@@ -10,7 +10,21 @@ activity. For each course that uses the Shula tool, the plugin sends Shula the c
 teacher-provided content whenever they change, so the tutor works from the current material. It changes nothing
 in Moodle's courses and shows nothing on Moodle's pages.
 
-Requires Moodle 5.3+ (also supports Moodle 4.5 LTS).
+Requires Moodle 5.3. For Moodle 4.5 LTS, use the `MOODLE_405_STABLE` branch.
+
+---
+
+## Requirements
+
+* **Moodle 5.3**, with cron running.
+* **The Shula service.** The plugin sends course data to Shula, an external AI service, and is useful only with
+  it. Your institution needs a Shula subscription and must register its Moodle site with Shula, which issues the
+  institution ID, webhook signing secret and webhook endpoint the plugin needs (see
+  [Installation & Configuration](#installation--configuration)). Until the webhook endpoint and the Shula tool host
+  are set, the plugin sends nothing and has no other effect on the site.
+* **Databases:** the plugin uses only Moodle's database API and works with every database Moodle supports,
+  including MySQL and PostgreSQL.
+* No other plugins and no Composer step: install the ZIP package as usual.
 
 ---
 
@@ -78,7 +92,7 @@ which students and teachers see, is available in Hebrew, Arabic and English.
 The integration needs credentials both ways: Moodle signs the webhooks it sends with a secret, and Shula needs a
 token to download the files those webhooks refer to.
 
-**Before you start:** a Shula subscription for your institution, Moodle 5.3+ (or 4.5 LTS) with cron running, and site
+**Before you start:** a Shula subscription for your institution, Moodle 5.3 with cron running, and site
 administrator access to enable web services and create a user, a role and a token.
 
 ### Step 1: Install and Configure the Plugin (Webhook Push)
@@ -140,3 +154,16 @@ activity, and that role should not have it.
 
 With Moodle's developer debugging on (`DEBUG_DEVELOPER`), the plugin writes every payload it sends, as formatted
 JSON, to the adhoc task's log. Otherwise it logs one line per delivery.
+
+---
+
+## Support & Issue Tracker
+
+* Source code: <https://github.com/SysBind/moodle-local_shula>
+* Report bugs and request features: <https://github.com/SysBind/moodle-local_shula/issues>
+
+---
+
+## License
+
+Copyright Shula AI. Licensed under the GNU General Public License v3 or later; see [LICENSE](LICENSE).

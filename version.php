@@ -24,9 +24,9 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026110301;
-$plugin->requires  = 2026100200; // Moodle 5.3+.
-$plugin->supported = [405, 503];
+$plugin->version   = 2026120900;
+$plugin->requires  = 2026100500; // Moodle 5.3.
+$plugin->supported = [503, 503];
 $plugin->component = 'local_shula';
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.1.0';
+$plugin->release   = '2.1.1';

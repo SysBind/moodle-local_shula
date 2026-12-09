@@ -3,7 +3,7 @@
     "description": "Connects a Moodle site to Shula",
     "type": "moodle-local",
     "require": {
-        "moodle/moodle": "~v4.5.15",
+        "moodle/moodle": "~v5.3.0",
         "moodle/composer-installer": "*"
     }
 }
