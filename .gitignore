@@ -1,3 +1,9 @@
-.idea
+.idea/
 phpunit.xml
-.phpunit.cache
+.phpunit.cache/
+.phpunit.result.cache
+coverage/
+vendor/
+dist/
+*.zip
+*.tar.gz

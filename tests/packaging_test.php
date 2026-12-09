@@ -52,6 +52,47 @@ final class packaging_test extends advanced_testcase {
     }
 
     /**
+     * The plugin archive includes its licence and the files Moodle needs to install and configure it.
+     *
+     * @return void
+     */
+    public function test_distribution_files_are_present(): void {
+        $dir = \core_component::get_plugin_directory('local', 'shula');
+        $files = [
+            'LICENSE', 'README.md', 'version.php', 'settings.php', 'db/install.xml', 'lang/en/local_shula.php',
+        ];
+
+        foreach ($files as $file) {
+            $this->assertFileExists($dir . '/' . $file);
+        }
+
+        $license = file_get_contents($dir . '/LICENSE');
+        $this->assertStringContainsString('GNU GENERAL PUBLIC LICENSE', $license);
+        $this->assertStringContainsString('Version 3, 29 June 2007', $license);
+        $this->assertStringContainsString('END OF TERMS AND CONDITIONS', $license);
+    }
+
+    /**
+     * Composer metadata describes an installable Moodle plugin, not a package that installs Moodle core at runtime.
+     *
+     * @return void
+     */
+    public function test_composer_metadata_matches_the_supported_moodle_release(): void {
+        $dir = \core_component::get_plugin_directory('local', 'shula');
+        $composer = json_decode(file_get_contents($dir . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $version = file_get_contents($dir . '/version.php');
+        $readme = file_get_contents($dir . '/README.md');
+
+        $this->assertSame('sysbind/moodle-local_shula', $composer['name']);
+        $this->assertSame('moodle-local', $composer['type']);
+        $this->assertSame('GPL-3.0-or-later', $composer['license']);
+        $this->assertArrayNotHasKey('moodle/moodle', $composer['require']);
+        $this->assertSame('~v4.5.15', $composer['require-dev']['moodle/moodle']);
+        $this->assertMatchesRegularExpression('/\$plugin->supported\s*=\s*\[405,\s*405\]/', $version);
+        $this->assertStringContainsString('Moodle 4.5', $readme);
+    }
+
+    /**
      * The changelog's latest entry is the release version.php declares, so a
      * version bump cannot ship without its entry.
      *

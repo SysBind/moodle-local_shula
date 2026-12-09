@@ -1,16 +1,15 @@
 # Shula AI for Moodle (local_shula)
 
-[![pipeline status](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/pipeline.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![coverage report](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/coverage.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![Latest Release](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/badges/release.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/releases)
-
+[Source code](https://github.com/sysbind/moodle-local_shula) · [Report issues](https://github.com/sysbind/moodle-local_shula/issues) · [License](LICENSE)
 
 Connects a Moodle site to Shula, an AI tutor that students and teachers open through an External tool (LTI)
 activity. For each course that uses the Shula tool, the plugin sends Shula the course's structure and
 teacher-provided content whenever they change, so the tutor works from the current material. It changes nothing
 in Moodle's courses and shows nothing on Moodle's pages.
 
-Requires Moodle 4.5.
+Requires Moodle 4.5, the only Moodle version this release declares support for in `version.php`. The plugin is
+licensed under GNU GPL v3 or later. No Composer command or third-party library is needed to install or run the
+plugin; Composer is used only for development and testing.
 
 ---
 

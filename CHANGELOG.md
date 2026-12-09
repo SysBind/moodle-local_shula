@@ -5,6 +5,12 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.0.1] - 2026-12-09
+
+### Changed
+
+* Prepare the package and documentation for Moodle Marketplace submission. No runtime behavior changed.
+
 ## [2.0.0] - 2026-11-02
 
 Upgrading from 1.4.0: re-enter the Shula tool host (Site administration > Plugins > Local plugins > Shula AI).

@@ -1,9 +1,12 @@
 {
     "name": "sysbind/moodle-local_shula",
-    "description": "Connects a Moodle site to Shula",
+    "description": "Connects a Moodle site to Shula, an AI tutor",
     "type": "moodle-local",
+    "license": "GPL-3.0-or-later",
     "require": {
-        "moodle/moodle": "~v4.5.15",
         "moodle/composer-installer": "*"
+    },
+    "require-dev": {
+        "moodle/moodle": "~v4.5.15"
     }
 }
