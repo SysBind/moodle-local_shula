@@ -1,5 +1,4 @@
 amd/build/** -diff
-/.gitlab/ export-ignore
 /.spec/ export-ignore
 /docs/ export-ignore
-.gitlab-ci.yml export-ignore
+/.github/ export-ignore
