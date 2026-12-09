@@ -179,6 +179,89 @@ final class delivery_test extends advanced_testcase {
     }
 
     /**
+     * A bulk sync whose first chunk is delivered and whose second is refused,
+     * deferred or fails stops there, and still remembers the course once,
+     * because Shula holds the first chunk.
+     *
+     * @param \moodle_exception $refusal  What Shula answers to the second chunk.
+     * @param bool              $rethrown Whether the task fails, so Moodle retries it.
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('second_chunk_provider')]
+    public function test_a_bulk_sync_failing_after_a_delivered_chunk_remembers_the_course(
+        \moodle_exception $refusal,
+        bool $rethrown
+    ): void {
+        $course = $this->getDataGenerator()->create_course(['numsections' => 9]);
+
+        $task = new recording_bulk_sync();
+        $task->set_custom_data(['courseid' => (int)$course->id]);
+        $task->refusal = $refusal;
+        $task->refusalfrom = 2;
+        try {
+            $this->run_task($task);
+            $this->assertFalse($rethrown, 'Expected the failure to reach Moodle.');
+        } catch (\moodle_exception $e) {
+            $this->assertTrue($rethrown, 'Unexpected failure: ' . $e->errorcode);
+            $this->assertSame($refusal, $e);
+        }
+
+        $this->assertCount(2, $task->sent);
+        $this->assertSame(1, $task->remembered);
+        $this->assertTrue(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * Second-chunk answers.
+     *
+     * @return array The answer and whether it is re-thrown, by case name.
+     */
+    public static function second_chunk_provider(): array {
+        return [
+            'refused'  => [new webhook_failed_exception(400), false],
+            'deferred' => [new webhook_failed_exception(429, 30), false],
+            'failing'  => [new webhook_failed_exception(503), true],
+        ];
+    }
+
+    /**
+     * A bulk sync delivering every chunk remembers its course once, not once
+     * per chunk.
+     *
+     * @return void
+     */
+    public function test_a_bulk_sync_remembers_its_course_once(): void {
+        $course = $this->getDataGenerator()->create_course(['numsections' => 14]);
+
+        $task = new recording_bulk_sync();
+        $task->set_custom_data(['courseid' => (int)$course->id]);
+        $this->run_task($task);
+
+        $this->assertCount(3, $task->sent);
+        $this->assertSame(1, $task->remembered);
+        $this->assertTrue(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * A bulk sync Shula refuses from the first chunk does not remember the
+     * course.
+     *
+     * @return void
+     */
+    public function test_a_bulk_sync_refused_at_the_first_chunk_does_not_remember(): void {
+        $course = $this->getDataGenerator()->create_course(['numsections' => 9]);
+
+        $task = new recording_bulk_sync();
+        $task->set_custom_data(['courseid' => (int)$course->id]);
+        $task->refusal = new webhook_failed_exception(400);
+        $this->run_task($task);
+
+        $this->assertCount(1, $task->sent);
+        $this->assertSame(0, $task->remembered);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
      * An identical task queued after this one is left the work, unless this
      * one reports a deletion, which is always sent.
      *

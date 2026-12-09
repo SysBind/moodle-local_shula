@@ -96,32 +96,38 @@ class bulk_sync extends \core\task\adhoc_task {
 
         mtrace("Shula: Starting paginated bulk sync for course {$courseid} (" . count($allsections) . " sections).");
 
-        foreach ($sectionchunks as $chunkindex => $sectionchunk) {
-            $sectionspayload = [];
+        // Shula holds data for the course once any chunk is delivered, so
+        // deleting the course later must reach Shula, even when a later
+        // chunk is refused, deferred or fails. Remembered once, after the
+        // chunks, still inside the lock.
+        $delivered = false;
+        try {
+            foreach ($sectionchunks as $chunkindex => $sectionchunk) {
+                $sectionspayload = [];
 
-            foreach ($sectionchunk as $sectioninfo) {
-                $sectionspayload[] = \local_shula\service\payload_builder::build_section_item($sectioninfo, $modinfo, true);
+                foreach ($sectionchunk as $sectioninfo) {
+                    $sectionspayload[] = \local_shula\service\payload_builder::build_section_item($sectioninfo, $modinfo, true);
+                }
+
+                $payload = [
+                    'event_type'     => 'bulk_sync',
+                    'institution_id' => $institutionid,
+                    'course'         => $courseitem,
+                    'sections'       => $sectionspayload,
+                    'chunk_index'    => $chunkindex + 1,
+                    'total_chunks'   => count($sectionchunks),
+                    'occurred_at'    => $occurredat,
+                ];
+
+                $outcome = $this->deliver($payload, 'bulk_sync');
+                if ($outcome === self::DROPPED || $outcome === self::DEFERRED) {
+                    // A retry sends every chunk again, from the first.
+                    return;
+                }
+                $delivered = $delivered || $outcome === self::DELIVERED;
             }
-
-            $payload = [
-                'event_type'     => 'bulk_sync',
-                'institution_id' => $institutionid,
-                'course'         => $courseitem,
-                'sections'       => $sectionspayload,
-                'chunk_index'    => $chunkindex + 1,
-                'total_chunks'   => count($sectionchunks),
-                'occurred_at'    => $occurredat,
-            ];
-
-            $outcome = $this->deliver($payload, 'bulk_sync');
-            if ($outcome === self::DROPPED || $outcome === self::DEFERRED) {
-                // A retry sends every chunk again, from the first.
-                return;
-            }
-
-            // Shula now holds data for this course, so deleting the course later
-            // must reach Shula.
-            if ($outcome === self::DELIVERED) {
+        } finally {
+            if ($delivered) {
                 $this->remember_live_course($courseid);
             }
         }
