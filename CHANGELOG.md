@@ -5,6 +5,22 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.1.1] - 2026-12-09
+
+Preparation of the `MOODLE_503_STABLE` branch for the Moodle Marketplace
+([#1](https://github.com/SysBind/moodle-local_shula/issues/1)).
+
+### Changed
+
+* Requires Moodle 5.3 (`2026100500`) and declares support for Moodle 5.3 only (`[503, 503]`). Moodle 4.5 LTS
+  sites use the `MOODLE_405_STABLE` branch: 2.1.0 declared 4.5 support it could not have, since it required 5.3.
+* CI runs against `MOODLE_503_STABLE`, and Composer requires Moodle 5.3.
+
+### Added
+
+* The GPL v3 licence file.
+* README sections for the external Shula service, support and the issue tracker, and the licence.
+
 ## [2.1.0] - 2026-11-03
 
 ### Added

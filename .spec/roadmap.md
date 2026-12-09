@@ -21,6 +21,7 @@ This roadmap tracks all implementation phases for modernizing `local_shula` to f
 - [x] Bump plugin release version to `2026110301` / `2.1.0`.
 - [x] Update `README.md` and `CHANGELOG.md` with Moodle 5.3 release notes.
 - [x] Verification: `php -l version.php` clean, metadata validated.
+- [x] 2.1.1: correct the metadata to `$plugin->requires = 2026100500` (Moodle 5.3) and `$plugin->supported = [503, 503]`, point CI and Composer at Moodle 5.3, and add the Marketplace listing requirements (licence file, issue tracker, external service) ([#1](https://github.com/SysBind/moodle-local_shula/issues/1)).
 
 ### Phase 3: PHPUnit Modernization (PHP 8 Attributes & Strict Diagnostics)
 - [x] Modernize all test files in `tests/` from `@covers` / `@dataProvider` docblocks to `#[\PHPUnit\Framework\Attributes\CoversClass]` and `#[\PHPUnit\Framework\Attributes\DataProvider]`.

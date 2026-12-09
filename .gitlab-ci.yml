@@ -24,7 +24,7 @@ include:
     inputs:
       stage: test
       phpversion: "8.3"
-      moodle_branch: MOODLE_405_STABLE
+      moodle_branch: MOODLE_503_STABLE
 
 sast:
   stage: test

@@ -89,7 +89,7 @@ The plugin monitors the following Moodle core events via `\local_shula\observer`
 ---
 
 ## 6. Moodle 5.3 Compatibility Requirements
-1. **Metadata**: Declare `$plugin->requires = 2026100200` (Moodle 5.3 baseline) and `$plugin->supported = [405, 503]`.
+1. **Metadata**: Declare `$plugin->requires = 2026100500` (Moodle 5.3) and `$plugin->supported = [503, 503]`.
 2. **PHP 8.4+ Standards**: Full adherence to PHP 8.4, eliminating dynamic properties and deprecated function signatures.
 3. **PHPUnit 11 Attribute Modernization**: All unit tests must replace `@covers` and `@dataProvider` docblock annotations with native PHP 8 attributes (`#[\PHPUnit\Framework\Attributes\CoversClass]`, `#[\PHPUnit\Framework\Attributes\DataProvider]`).
 4. **Strict Notice Compliance**: Test suite execution must pass cleanly with `--fail-on-notice --display-deprecations`.
