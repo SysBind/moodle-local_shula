@@ -40,13 +40,14 @@ use advanced_testcase;
 #[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class registrations_test extends advanced_testcase {
     /**
-     * The plugin's only hook callback is the course deletion notice.
+     * The plugin's hook callbacks are the course deletion notice and the four
+     * steps of the course settings form.
      *
      * Read from core's hook manager, so it is what Moodle actually dispatches.
      *
      * @return void
      */
-    public function test_the_only_hook_is_the_course_deletion_notice(): void {
+    public function test_the_hooks_are_the_deletion_notice_and_the_course_form(): void {
         $ours = [];
         foreach (\core\hook\manager::get_instance()->get_all_callbacks() as $hook => $callbacks) {
             foreach ($callbacks as $callback) {
@@ -56,8 +57,15 @@ final class registrations_test extends advanced_testcase {
             }
         }
 
-        $this->assertSame(
-            ['core_course\hook\before_course_deleted => local_shula\hook\course_deletion::before_course_deleted'],
+        $this->assertEqualsCanonicalizing(
+            [
+                'core_course\hook\before_course_deleted => local_shula\hook\course_deletion::before_course_deleted',
+                'core_course\hook\after_form_definition => local_shula\hook\course_form::after_form_definition',
+                'core_course\hook\after_form_definition_after_data => ' .
+                    'local_shula\hook\course_form::after_form_definition_after_data',
+                'core_course\hook\after_form_validation => local_shula\hook\course_form::after_form_validation',
+                'core_course\hook\after_form_submission => local_shula\hook\course_form::after_form_submission',
+            ],
             $ours
         );
     }
