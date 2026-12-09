@@ -62,6 +62,9 @@ final class restore_test extends advanced_testcase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
         // Moodle defers non-internal event observers until the surrounding
         // database transaction commits, and PHPUnit wraps each test in one --
         // so without this the observers under test never run.
@@ -89,7 +92,7 @@ final class restore_test extends advanced_testcase {
         global $DB;
         $course = $this->shula_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($page->cmid);
         $DB->delete_records('task_adhoc');
 
         $this->restore_from_bin((int)$course->id);
@@ -106,7 +109,7 @@ final class restore_test extends advanced_testcase {
         global $DB;
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($page->cmid);
         $DB->delete_records('task_adhoc');
 
         $this->restore_from_bin((int)$course->id);
@@ -123,7 +126,7 @@ final class restore_test extends advanced_testcase {
         global $DB;
         $course = $this->shula_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($page->cmid);
         $DB->delete_records('task_adhoc');
         $pending = new \local_shula\task\bulk_sync();
         $pending->set_custom_data(['courseid' => (int)$course->id]);
@@ -152,7 +155,7 @@ final class restore_test extends advanced_testcase {
             ['course' => $course->id, 'module' => $DB->get_field('modules', 'id', ['name' => 'lti'])],
             MUST_EXIST
         );
-        course_delete_module($lticmid);
+        \core_courseformat\formatactions::cm($course->id)->delete($lticmid);
         $DB->delete_records('task_adhoc');
 
         $this->restore_from_bin((int)$course->id);
@@ -324,7 +327,7 @@ final class restore_test extends advanced_testcase {
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
         $this->clear_tasks();
 
-        duplicate_module(get_course($course->id), get_fast_modinfo($course->id)->get_cm($page->cmid));
+        \core_courseformat\formatactions::cm($course->id)->duplicate($page->cmid);
 
         $this->assertSame([], $this->queued(self::BULK_SYNC));
         $events = array_column($this->queued(self::SEND_WEBHOOK), 'event_type');

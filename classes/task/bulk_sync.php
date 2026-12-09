@@ -48,6 +48,8 @@ class bulk_sync extends \core\task\adhoc_task {
      * Builds the full course tree and dispatches it to the Shula backend.
      */
     public function execute() {
+        // A task runner process outlives many tasks: read the switches afresh.
+        \local_shula\service\category_state::reset_caches();
         $data = $this->get_custom_data();
         $courseid = $data->courseid;
 
@@ -62,6 +64,10 @@ class bulk_sync extends \core\task\adhoc_task {
         $course = \local_shula\service\course_guard::live_course((int)$courseid);
         if (!$course) {
             mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
+            return;
+        }
+        if (!\local_shula\service\category_state::is_enabled_for_course((int)$courseid)) {
+            mtrace("Shula: Shula AI is disabled for course {$courseid}. Dropping the task.");
             return;
         }
         $modinfo = get_fast_modinfo($course);
