@@ -41,11 +41,19 @@ jobs:
           sudo locale-gen en_AU.UTF-8
           echo "NVM_DIR=$HOME/.nvm" >> "$GITHUB_ENV"
 
+      - name: Pick the Moodle branch from the plugin branch
+        # Every MOODLE_*_STABLE branch, and every branch named after one, tests
+        # against its own Moodle branch, so a new stable branch needs no change here.
+        env:
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          moodle_branch="$(printf '%s' "$BRANCH" | grep -oE '^MOODLE_[0-9]+_STABLE' || true)"
+          echo "MOODLE_BRANCH=${moodle_branch:-MOODLE_503_STABLE}" >> "$GITHUB_ENV"
+
       - name: Install moodle-plugin-ci
         run: moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
         env:
           DB: pgsql
-          MOODLE_BRANCH: MOODLE_503_STABLE
 
       - name: PHP Lint
         if: ${{ !cancelled() }}
@@ -82,7 +90,15 @@ jobs:
 
       - name: PHPUnit tests
         if: ${{ !cancelled() }}
-        run: moodle-plugin-ci phpunit --fail-on-warning --coverage-text --coverage-pcov | tee coverage.txt
+        run: moodle-plugin-ci phpunit --fail-on-warning --coverage-text --coverage-pcov --coverage-clover | tee coverage.txt
+
+      - name: Coverage gate for the files listed in tests/tools/coverage-gate.json
+        if: ${{ !cancelled() }}
+        run: php "$(find moodle -path '*/local/shula/tests/tools/coverage_gate.php' -print -quit)" check --clover="$GITHUB_WORKSPACE/coverage.xml" --failures-only
+
+      - name: Design system classes used by the templates exist in this Moodle
+        if: ${{ !cancelled() && hashFiles('plugin/tests/tools/mds_inventory.php') != '' }}
+        run: php "$(find moodle -path '*/local/shula/tests/tools/mds_inventory.php' -print -quit)" check
 
       - name: Capture coverage percentage
         id: coverage
