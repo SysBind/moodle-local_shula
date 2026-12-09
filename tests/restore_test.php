@@ -237,6 +237,23 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
+     * Data under the plugin's own path, which no backup holds, restores
+     * nothing and queues nothing.
+     *
+     * @return void
+     */
+    public function test_data_under_the_plugin_path_restores_nothing(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/local/shula/backup/moodle2/restore_local_shula_plugin.class.php');
+        $this->clear_tasks();
+
+        $plugin = (new \ReflectionClass(\restore_local_shula_plugin::class))->newInstanceWithoutConstructor();
+        $this->assertNull($plugin->process_local_shula_module(['id' => 1]));
+
+        $this->assertSame([], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
      * The same restore run asynchronously, as the restore page runs it when
      * enableasyncbackup is on (core's default), queues one bulk sync.
      *

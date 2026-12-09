@@ -490,6 +490,42 @@ final class delivery_test extends advanced_testcase {
     }
 
     /**
+     * A module event for a module that is gone by the time the task runs
+     * sends nothing.
+     *
+     * @return void
+     */
+    public function test_a_module_event_for_a_module_gone_sends_nothing(): void {
+        [$course, $cmid] = $this->course_with_page();
+
+        $task = new recording_send_webhook();
+        $task->set_custom_data(['event_type' => 'file_updated', 'courseid' => (int)$course->id,
+            'cmid' => $cmid + 1000, 'modname' => 'page']);
+        $trace = $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+        $this->assertStringContainsString('not found in modinfo', $trace);
+    }
+
+    /**
+     * The task's real send goes through the client, which sends nothing
+     * without a secret, so the course is not remembered.
+     *
+     * @return void
+     */
+    public function test_the_real_send_without_a_secret_sends_nothing(): void {
+        $course = $this->getDataGenerator()->create_course();
+
+        $task = new \local_shula\task\send_webhook();
+        $task->set_custom_data(['event_type' => 'course_sync', 'courseid' => (int)$course->id,
+            'cmid' => null, 'modname' => null]);
+        $trace = $this->run_task($task);
+
+        $this->assertStringContainsString('Configuration missing', $trace);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
      * A section event names a section of its own course only.
      *
      * @return void

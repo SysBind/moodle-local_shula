@@ -116,6 +116,30 @@ final class observer_events_test extends advanced_testcase {
     }
 
     /**
+     * A module update is queued in a configured Shula course only.
+     *
+     * @return void
+     */
+    public function test_a_module_update_is_queued_only_in_a_configured_shula_course(): void {
+        $course = $this->shula_course();
+        $plain = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $other = $this->getDataGenerator()->create_module('page', ['course' => $plain->id]);
+        $this->clear_tasks();
+
+        $this->update_module($other->cmid);
+        $this->assertSame([], $this->shula_tasks());
+
+        set_config('shula_webhook_endpoint', '', 'local_shula');
+        $this->update_module($page->cmid);
+        $this->assertSame([], $this->shula_tasks());
+
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
+        $this->update_module($page->cmid);
+        $this->assertSame(['file_updated'], array_column($this->queued(self::SEND_WEBHOOK), 'event_type'));
+    }
+
+    /**
      * Two edits of a course before cron runs queue one course sync.
      *
      * @return void
@@ -478,6 +502,16 @@ final class observer_events_test extends advanced_testcase {
     private function clear_tasks(): void {
         global $DB;
         $DB->delete_records('task_adhoc');
+    }
+
+    /**
+     * Fires course_module_updated for a page, as editing its settings does.
+     *
+     * @param int $cmid The page's course module id.
+     * @return void
+     */
+    private function update_module(int $cmid): void {
+        \core\event\course_module_updated::create_from_cm(get_coursemodule_from_id('page', $cmid))->trigger();
     }
 
     /**
