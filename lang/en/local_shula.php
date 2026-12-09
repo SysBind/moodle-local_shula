@@ -40,6 +40,7 @@ $string['privacy:metadata:shula:site'] = 'The address of this Moodle site and th
 $string['privacy:metadata:shula:structure'] = 'Each section\'s id, number, name, summary and visibility, and each activity\'s id, name, type and visibility.';
 $string['task_bulk_sync'] = 'Shula AI: Process course bulk sync';
 $string['task_check_layouts'] = 'Shula AI: Check course layouts';
+$string['task_deferred_too_often'] = 'The Shula task was deferred until it had no attempts left, so it is recorded as failed.';
 $string['task_send_section_webhook'] = 'Shula AI: Send section webhook';
 $string['task_send_structure_sync'] = 'Shula AI: Send course layout';
 $string['task_send_webhook'] = 'Shula AI: Send individual file webhook';
