@@ -202,6 +202,41 @@ final class restore_test extends advanced_testcase {
     }
 
     /**
+     * What a restore remembers about its courses is cleared when the next
+     * restore starts, so it stays bounded in a long-lived process, and the
+     * next restore checks the course again.
+     *
+     * @return void
+     */
+    public function test_each_restore_starts_with_a_clean_record(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/local/shula/backup/moodle2/restore_local_shula_plugin.class.php');
+        $course = $this->shula_course();
+        $other = $this->shula_course();
+        $folder = $this->backup_to_folder(backup::TYPE_1ACTIVITY, (int)$this->other_course_page()->cmid);
+        $synced = new \ReflectionProperty(\restore_local_shula_plugin::class, 'synced');
+
+        $this->clear_tasks();
+        $this->restore_folder($folder, (int)$course->id);
+        $this->assertSame([(int)$course->id => true], $synced->getValue());
+
+        // The first bulk sync ran; the next restore into another course
+        // forgets the first restore's courses.
+        $this->clear_tasks();
+        $folder = $this->backup_to_folder(backup::TYPE_1ACTIVITY, (int)$this->other_course_page()->cmid);
+        $this->restore_folder($folder, (int)$other->id);
+        $this->assertSame([(int)$other->id => true], $synced->getValue());
+        $this->assertSame([['courseid' => (int)$other->id]], $this->queued(self::BULK_SYNC));
+
+        // A restore into the first course again checks it again.
+        $this->clear_tasks();
+        $folder = $this->backup_to_folder(backup::TYPE_1ACTIVITY, (int)$this->other_course_page()->cmid);
+        $this->restore_folder($folder, (int)$course->id);
+        $this->assertSame([(int)$course->id => true], $synced->getValue());
+        $this->assertSame([['courseid' => (int)$course->id]], $this->queued(self::BULK_SYNC));
+    }
+
+    /**
      * The same restore run asynchronously, as the restore page runs it when
      * enableasyncbackup is on (core's default), queues one bulk sync.
      *
