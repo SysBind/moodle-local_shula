@@ -24,6 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['course_lock_busy'] = 'Another Shula task is sending course {$a}. This task will run again later.';
 $string['institution_id'] = 'Shula Institution ID';
 $string['institution_id_desc'] = 'The institution ID, a UUID, that Shula assigned to this site.';
 $string['lti_identifier'] = 'Shula tool host';
@@ -34,7 +35,7 @@ $string['opt_out_tag_desc'] = 'Teachers can add this tag to an activity or resou
 $string['pluginname'] = 'Shula AI';
 $string['privacy:metadata:shula'] = 'For each course that uses the Shula LTI tool, the plugin sends the course\'s structure and teacher-provided content to the Shula service configured by the site administrator. Hidden sections and activities are included, without the text of their pages, labels and descriptions. It sends no user accounts, enrolments, grades or submissions. Teacher-written text and file names are sent as written, with any personal data they contain.';
 $string['privacy:metadata:shula:availability'] = 'The shape of the access restrictions on sections and activities, and their date conditions. Every other condition is sent as its type only, such as profile or group, without the value it tests.';
-$string['privacy:metadata:shula:course'] = 'The course id, full name, category, summary, language, format, visibility and highlighted section.';
+$string['privacy:metadata:shula:course'] = 'The course id, full name, category, summary, language, format, visibility and highlighted section. When a course is deleted, only its id, short name, id number and category are sent.';
 $string['privacy:metadata:shula:materials'] = 'Page and label text, activity descriptions, the addresses of URL and external tool activities, and teacher-provided files with their names, types, sizes, dates and licences. Shula downloads the files through web service links. Activities carrying the AI exclusion tag, and modules Shula itself published into the course, are sent without this content. Hidden activities, and those in hidden sections, are sent without their page, label and description text.';
 $string['privacy:metadata:shula:site'] = 'The address of this Moodle site and the institution id Shula assigned to it.';
 $string['privacy:metadata:shula:structure'] = 'Each section\'s id, number, name, summary and visibility, and each activity\'s id, name, type and visibility.';
@@ -42,7 +43,8 @@ $string['task_bulk_sync'] = 'Shula AI: Process Course Bulk Sync';
 $string['task_send_section_webhook'] = 'Shula AI: Send Section Webhook';
 $string['task_send_webhook'] = 'Shula AI: Send Individual File Webhook';
 $string['webhook_endpoint'] = 'Webhook Endpoint';
-$string['webhook_endpoint_desc'] = 'The full URL of the Shula webhook, which Shula provides with the institution ID and the signing secret (e.g. https://shula.example.com/api/v1/webhook/moodle/). Nothing is sent while it is empty.';
+$string['webhook_endpoint_desc'] = 'The full URL of the Shula webhook, which Shula provides with the institution ID and the signing secret (e.g. https://shula.example.com/api/v1/webhook/moodle/). Nothing is sent while it is empty. Only https addresses are accepted.';
+$string['webhook_endpoint_https'] = 'Enter the full https address of the Shula webhook, such as https://shula.example.com/api/v1/webhook/moodle/.';
 $string['webhook_failed'] = 'The Shula outbound sync dispatch failed: HTTP Error Status {$a}';
 $string['webhook_secret'] = 'Webhook Signing Secret';
 $string['webhook_secret_desc'] = 'The cryptographic secret used to generate the HMAC-SHA256 signature for outgoing webhooks. This must exactly match the Webhook Signing Secret generated for this institution.';

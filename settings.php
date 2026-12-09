@@ -47,12 +47,12 @@ if ($hassiteconfig) {
         ''
     ));
 
-    $settings->add(new admin_setting_configtext(
+    // Only an https address is accepted: the payloads carry course content.
+    $settings->add(new \local_shula\admin\https_url_setting(
         'local_shula/shula_webhook_endpoint',
         get_string('webhook_endpoint', 'local_shula'),
         get_string('webhook_endpoint_desc', 'local_shula'),
-        '',
-        PARAM_URL
+        ''
     ));
 
     // The host of the Shula tool's URL, with its port when the URL has one.
