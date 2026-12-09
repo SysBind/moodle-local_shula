@@ -40,6 +40,93 @@ Requires Moodle 4.5.
 
 ---
 
+## Turning Shula AI on or off per category
+
+* **Off until enabled:** Shula AI is off for every course until an administrator, or anyone with
+  `moodle/category:manage` in a category, turns it on. A course follows the nearest category above it that has its
+  own setting; with none on the path, the course is off.
+
+* **Where:** open a category, then **More > Shula AI**. Each category is set to **Inherit from the parent category**,
+  **Enabled for this category and everything below it** or **Disabled for this category and everything below it**. The page shows the setting in effect, where it comes from, and how many subcategories
+  and courses it reaches.
+
+* **Disabling a category** asks how far it reaches:
+  * **Disable this category and reset all subcategories** clears the own settings of the subcategories, courses
+    and activities below, after a confirmation page that gives the counts.
+  * **Disable this category only** keeps any subcategory that has its own setting as it is.
+
+* **Course level:** a user with `moodle/course:update` can tick **Turn off Shula AI for this course** in the course
+  settings. A course can only be turned off at this level. When its category is off, the box is read-only and says
+  why.
+
+* **Activity level:** in a course where Shula AI is on, a user with `moodle/course:manageactivities` can tick
+  **Exclude this activity from Shula AI** in the activity settings of a supported activity. Shula keeps what it already
+  has for the activity, but gets no new content for it.
+
+* **What turning off does:** Moodle stops sending the course's content, and tells Shula the course is off, so Shula
+  refuses launches from it with "Shula AI is turned off for this course. Please contact your administrator." Content
+  Shula already holds is not deleted. Teachers can still add the Shula tool. Turning a course on again queues a full
+  sync of a course Shula already holds content for.
+
+* **Moving a course** to another category applies the new category's setting straight away.
+
+### Backend contract
+
+Shula must accept these messages, and the extra `shula_enabled` field, before this release is deployed: the plugin
+drops a message Shula refuses with a 4xx.
+
+* `course_enabled` and `course_disabled` give a course's state. `state_source_categoryid` is the category whose own
+  setting decides it, or `null` when the course's own setting or the default does.
+
+  ```json
+  {
+    "event_type": "course_disabled",
+    "institution_id": "inst-1",
+    "course": {
+      "moodle_course_id": 42,
+      "fullname": "Biology 101",
+      "categoryid": 7,
+      "is_visible": 1,
+      "summary": "",
+      "summaryformat": 1,
+      "lang": "en",
+      "format": "topics",
+      "current_marker": 0,
+      "shula_enabled": false
+    },
+    "state_source_categoryid": 7,
+    "issuer": "https://moodle.example.edu",
+    "sent_at": 1765360800
+  }
+  ```
+
+  `course_enabled` has the same shape, with `"shula_enabled": true`.
+
+* Every other payload's course item carries `shula_enabled` too. Only `course_enabled` turns a course on; any payload
+  with `"shula_enabled": false` turns it off. Shula applies the message with the latest `sent_at`, and on a tie,
+  off wins.
+
+* An excluded activity is sent as a stub in section and full-sync payloads, so Shula stops updating it without
+  treating it as deleted:
+
+  ```json
+  {"cmid": 311, "modname": "resource", "shula_excluded": true}
+  ```
+
+### Logged events
+
+Every change is in the site logs (**Site administration > Reports > Logs**): a category enabled, disabled, set to
+inherit, or reset below; the category page and the reset confirmation viewed; the course setting viewed and updated,
+and a course turned off or on; an activity excluded or included again; and each state message Shula accepted or
+refused.
+
+### Developer tools
+
+`tests/tools/coverage_gate.php`, described in `tests/tools/AGENTS.md`, checks a Clover report against the files
+listed in `tests/tools/coverage-gate.json`.
+
+---
+
 ## Security & Privacy
 
 * **Teacher-provided files only:** files are read only from an allowlist of teacher-authored file areas (for example
@@ -51,7 +138,8 @@ Requires Moodle 4.5.
   address or other value. Hidden activities, and those in hidden sections, are sent without the text of their pages,
   labels and descriptions; showing them again sends the text. No user accounts, enrolments, grades or submissions are
   sent. This is declared in the Privacy API as the `shula_backend` external location, and the plugin keeps no
-  personal data in its own tables.
+  personal data in its own tables. The Shula AI settings of categories, courses and activities are site settings,
+  not personal data; who changed one is in Moodle's own logs.
 
 * **Signed requests:** every webhook is signed with HMAC-SHA256 over its body (`X-Moodle-Signature`). The body
   carries the time it was sent (`sent_at`), and Shula rejects a request outside its time window or one it has
