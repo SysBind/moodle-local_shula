@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Tests for the developer tools in tests/tools.
  *
@@ -134,8 +135,12 @@ final class devtools_test extends advanced_testcase {
             . '<line num="2" type="stmt" count="1"/></file>'
             . '</project></coverage>');
 
-        $result = coverage_gate::evaluate($dir . '/clover.xml', $dir . '/plugin',
-            ['classes/a.php', 'classes/b.php', 'classes/c.php'], 100);
+        $result = coverage_gate::evaluate(
+            $dir . '/clover.xml',
+            $dir . '/plugin',
+            ['classes/a.php', 'classes/b.php', 'classes/c.php'],
+            100
+        );
         $this->assertFalse($result['ok']);
         $this->assertSame(['file' => 'classes/a.php', 'statements' => 1, 'covered' => 1, 'percent' => 100.0,
             'missed' => [], 'ok' => true], $result['files'][0]);

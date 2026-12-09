@@ -13,6 +13,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 /**
  * Tests for the "Shula AI" section of the course settings form.
  *
@@ -166,7 +167,9 @@ final class course_override_test extends advanced_testcase {
 
         $error = [course_form::FIELD => get_string('coursestate_notallowed', 'local_shula')];
         $this->assertSame($error, array_intersect_key(
-            $form->validation(['id' => $course->id, course_form::FIELD => 1] + $base, []), $error));
+            $form->validation(['id' => $course->id, course_form::FIELD => 1] + $base, []),
+            $error
+        ));
         // A category as the autocomplete sends it.
         $this->assertSame($error, array_intersect_key(
             $form->validation(['id' => $course->id, course_form::FIELD => 1, 'category' => [$this->off->id]] + $base, []),
@@ -179,12 +182,16 @@ final class course_override_test extends advanced_testcase {
         ));
         // Unticked is always allowed.
         $this->assertSame([], array_intersect_key(
-            $form->validation(['id' => $course->id, course_form::FIELD => 0] + $base, []), $error));
+            $form->validation(['id' => $course->id, course_form::FIELD => 0] + $base, []),
+            $error
+        ));
 
         // The course's own existing disable can be resubmitted.
         category_state::set_course_override($course->id, false);
         $this->assertSame([], array_intersect_key(
-            $form->validation(['id' => $course->id, course_form::FIELD => 1] + $base, []), $error));
+            $form->validation(['id' => $course->id, course_form::FIELD => 1] + $base, []),
+            $error
+        ));
     }
 
     /**
