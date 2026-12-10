@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   backup
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -34,6 +34,18 @@
  * in cron.
  */
 class restore_local_shula_plugin extends restore_local_plugin {
+    /** @var string|null The restore that $synced describes. */
+    private static ?string $restoreid = null;
+
+    /**
+     * @var array What the current restore found for each course it added to,
+     *            keyed by course id: true once a bulk sync is queued or
+     *            pending, false while the course did not use Shula. Cleared
+     *            when another restore starts, so it never outgrows one restore
+     *            however long the PHP process lives.
+     */
+    private static array $synced = [];
+
     /**
      * Declares the plugin's path at the activity level.
      *
@@ -65,6 +77,10 @@ class restore_local_shula_plugin extends restore_local_plugin {
      * activity, to the course_module_created that core fires for the copy; an
      * import-mode backup is never written to a file, so its mode marks it.
      *
+     * Core calls this once per restored activity. Each restore checks a course
+     * once; it checks again only for a restored External tool activity, which
+     * may be the one that makes the course use Shula.
+     *
      * @return void
      */
     protected function after_restore_module() {
@@ -72,6 +88,18 @@ class restore_local_shula_plugin extends restore_local_plugin {
         if ($info->type === backup::TYPE_1COURSE || (int)$info->mode === backup::MODE_IMPORT) {
             return;
         }
-        \local_shula\observer::sync_restored_course((int)$this->task->get_courseid());
+
+        $restoreid = (string)$this->task->get_restoreid();
+        if ($restoreid !== self::$restoreid) {
+            self::$restoreid = $restoreid;
+            self::$synced = [];
+        }
+
+        $courseid = (int)$this->task->get_courseid();
+        $state = self::$synced[$courseid] ?? null;
+        if ($state === true || ($state === false && $this->task->get_modulename() !== 'lti')) {
+            return;
+        }
+        self::$synced[$courseid] = \local_shula\observer::sync_restored_course($courseid);
     }
 }

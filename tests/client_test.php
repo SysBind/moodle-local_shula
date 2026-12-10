@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -92,8 +92,9 @@ final class client_test extends advanced_testcase {
     /**
      * Any status outside 2xx throws webhook_failed, carrying the status.
      *
-     * The status is what the tasks branch on: they drop a 4xx and re-throw the
-     * rest, so a 3xx or a 5xx is retried and a 4xx is not.
+     * The status is what the tasks branch on: they defer a 408 or a 429, drop
+     * any other 3xx or 4xx, and re-throw the rest, so only a 5xx is retried
+     * through the task's failure backoff.
      *
      * @param int $status The HTTP status the stub reports.
      * @return void
@@ -105,9 +106,10 @@ final class client_test extends advanced_testcase {
 
         $result = $this->send_through($this->stub_curl($status));
 
-        $this->assertInstanceOf(\moodle_exception::class, $result);
+        $this->assertInstanceOf(\local_shula\service\webhook_failed_exception::class, $result);
         $this->assertSame('webhook_failed', $result->errorcode);
         $this->assertSame($status, (int)$result->a);
+        $this->assertSame($status, $result->status);
     }
 
     /**
@@ -162,6 +164,155 @@ final class client_test extends advanced_testcase {
     }
 
     /**
+     * An endpoint stored without https, by any means, is never contacted.
+     *
+     * @param string $endpoint The stored endpoint.
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('insecure_endpoint_provider')]
+    public function test_send_refuses_an_endpoint_without_https(string $endpoint): void {
+        $this->resetAfterTest();
+        $this->configure_webhook();
+        set_config('shula_webhook_endpoint', $endpoint, 'local_shula');
+        $curl = $this->stub_curl(200);
+
+        $this->assertFalse($this->send_through($curl));
+        $this->assertNull($curl->posted);
+    }
+
+    /**
+     * Endpoints the client must not post to.
+     *
+     * @return array Endpoint by case name.
+     */
+    public static function insecure_endpoint_provider(): array {
+        return [
+            'plain http'  => ['http://shula.invalid/api/v1/webhook/moodle/'],
+            'no scheme'   => ['shula.invalid/api/v1/webhook/moodle/'],
+            'other scheme' => ['ftp://shula.invalid/'],
+            'no host'     => ['https:///api/v1/webhook/moodle/'],
+            'user'        => ['https://user@shula.invalid/x'],
+            'user and password' => ['https://user:pass@shula.invalid/x'],
+        ];
+    }
+
+    /**
+     * The request goes to the configured endpoint, verifies the certificate,
+     * and does not follow redirects.
+     *
+     * @return void
+     */
+    public function test_send_does_not_follow_redirects(): void {
+        $this->resetAfterTest();
+        $this->configure_webhook();
+        $curl = $this->stub_curl(200);
+
+        $this->assertTrue($this->send_through($curl));
+
+        [$url, , $options] = $curl->posted;
+        $this->assertSame('https://shula.invalid/api/v1/webhook/moodle/', $url);
+        $this->assertSame(0, $options['CURLOPT_FOLLOWLOCATION']);
+        $this->assertTrue($options['CURLOPT_SSL_VERIFYPEER']);
+        $this->assertSame(2, $options['CURLOPT_SSL_VERIFYHOST']);
+    }
+
+    /**
+     * A refused response carries the delay its Retry-After header asks for.
+     *
+     * @param array    $headers  The response headers.
+     * @param int|null $expected The delay the exception should carry.
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('retry_after_provider')]
+    public function test_a_refusal_carries_its_retry_after(array $headers, ?int $expected): void {
+        $this->resetAfterTest();
+        $this->configure_webhook();
+        $this->mock_clock_with_frozen(1793664000);
+
+        $result = $this->send_through($this->stub_curl(429, 0, '', false, $headers));
+
+        $this->assertInstanceOf(\local_shula\service\webhook_failed_exception::class, $result);
+        $this->assertSame($expected, $result->retryafter);
+    }
+
+    /**
+     * Retry-After forms, and the delay each one means.
+     *
+     * @return array Headers and expected delay by case name.
+     */
+    public static function retry_after_provider(): array {
+        return [
+            'seconds'       => [['Retry-After' => '120'], 120],
+            'header case'   => [['retry-after' => ' 30 '], 30],
+            'http date'     => [['Retry-After' => gmdate('D, d M Y H:i:s', 1793664000 + 600) . ' GMT'], 600],
+            'date passed'   => [['Retry-After' => gmdate('D, d M Y H:i:s', 1793664000 - 600) . ' GMT'], 0],
+            'unreadable'    => [['Retry-After' => 'soon'], null],
+            'empty'         => [['Retry-After' => ''], null],
+            'missing'       => [['Content-Type' => 'application/json'], null],
+            'repeated'      => [['Retry-After' => ['10', '45']], 45],
+        ];
+    }
+
+    /**
+     * A response core recorded no header array for carries no delay.
+     *
+     * @param mixed $response What curl::getResponse() returns.
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('no_header_array_provider')]
+    public function test_a_response_without_a_header_array_has_no_retry_after($response): void {
+        global $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+        $curl = new \curl();
+        $curl->response = $response;
+
+        $this->assertNull(\local_shula\service\client::retry_after($curl));
+    }
+
+    /**
+     * Header records that are not arrays.
+     *
+     * @return array The recorded response by case name.
+     */
+    public static function no_header_array_provider(): array {
+        return [
+            'null'   => [null],
+            'string' => ['Retry-After: 120'],
+        ];
+    }
+
+    /**
+     * The trace names the event type, the size and the status, and never the
+     * endpoint, the payload or the response body.
+     *
+     * @return void
+     */
+    public function test_the_trace_leaves_out_the_endpoint_payload_and_body(): void {
+        $this->resetAfterTest();
+        $this->configure_webhook();
+
+        ob_start();
+        try {
+            \local_shula\service\client::send(
+                ['event_type' => 'file_updated', 'content' => 'private-course-text'],
+                $this->stub_curl(500, 0, '', false, [], 'private-response-body')
+            );
+            $this->fail('A 500 must throw.');
+        } catch (\local_shula\service\webhook_failed_exception $e) {
+            $this->assertSame(500, $e->status);
+        } finally {
+            $trace = ob_get_clean();
+        }
+
+        $this->assertStringContainsString("'file_updated'", $trace);
+        $this->assertStringContainsString('HTTP 500', $trace);
+        $this->assertStringNotContainsString('shula.invalid', $trace);
+        $this->assertStringNotContainsString('private-course-text', $trace);
+        $this->assertStringNotContainsString('private-response-body', $trace);
+        $this->assertStringNotContainsString('test_secret', $trace);
+    }
+
+    /**
      * Stores a webhook secret and an endpoint the stub never contacts.
      *
      * @return void
@@ -201,20 +352,27 @@ final class client_test extends advanced_testcase {
      * @param string $error  The error text core would record.
      * @param bool   $noinfo Leave the info array empty, as core does for a
      *                       blocked host.
-     * @return \curl The stub.
+     * @param array  $headers The response headers to report.
+     * @param string $body    The response body to return.
+     * @return \curl The stub, which records what was posted in $posted.
      */
     private function stub_curl(
         int $status,
         int $errno = 0,
         string $error = '',
-        bool $noinfo = false
+        bool $noinfo = false,
+        array $headers = [],
+        string $body = '{}'
     ): \curl {
         global $CFG;
         require_once($CFG->libdir . '/filelib.php');
 
-        return new class ($status, $errno, $error, $noinfo) extends \curl {
+        return new class ($status, $errno, $error, $noinfo, $headers, $body) extends \curl {
             /** @var array The outcome post() reports. */
             private $outcome;
+
+            /** @var array|null The URL, body and options of the post, if one was made. */
+            public $posted = null;
 
             /**
              * Stores the canned outcome.
@@ -223,26 +381,37 @@ final class client_test extends advanced_testcase {
              * @param int    $errno  The cURL error number to report.
              * @param string $error  The error text to record.
              * @param bool   $noinfo Leave the info array empty.
+             * @param array  $headers The response headers to report.
+             * @param string $body    The response body to return.
              */
-            public function __construct(int $status, int $errno, string $error, bool $noinfo) {
+            public function __construct(
+                int $status,
+                int $errno,
+                string $error,
+                bool $noinfo,
+                array $headers,
+                string $body
+            ) {
                 parent::__construct();
-                $this->outcome = [$status, $errno, $error, $noinfo];
+                $this->outcome = [$status, $errno, $error, $noinfo, $headers, $body];
             }
 
             /**
              * Reports the canned outcome instead of sending.
              *
-             * @param string       $url     Ignored.
-             * @param array|string $params  Ignored.
-             * @param array        $options Ignored.
+             * @param string       $url     The URL, recorded.
+             * @param array|string $params  The body, recorded.
+             * @param array        $options The options, recorded.
              * @return string The body core would return.
              */
             public function post($url, $params = '', $options = []) {
-                [$status, $errno, $error, $noinfo] = $this->outcome;
+                [$status, $errno, $error, $noinfo, $headers, $body] = $this->outcome;
+                $this->posted = [$url, $params, $options];
                 $this->info = $noinfo ? [] : ['http_code' => $status];
                 $this->errno = $errno;
                 $this->error = $error;
-                return $error !== '' ? $error : '{}';
+                $this->response = $headers;
+                return $error !== '' ? $error : $body;
             }
         };
     }

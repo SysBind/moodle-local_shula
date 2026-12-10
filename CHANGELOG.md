@@ -5,6 +5,36 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.2.0] - 2026-12-09
+
+Event observers now queue lightweight adhoc tasks, which read the course when they run. Re-check the webhook
+endpoint after upgrading: only an `https` address with a plain host is accepted, and the plugin sends nothing while
+the institution ID, the webhook endpoint or the Shula tool host is empty. Cron must be running for changes to reach
+Shula.
+
+### Changed
+
+* Event observers only queue work, and never let a failure reach the request that fired the event.
+* Identical pending tasks are queued once, and a task that a newer identical one supersedes is skipped.
+  Deletions are always sent.
+* Tasks for the same course are sent one at a time, under a course lock. A task that finds its course busy
+  waits and runs again a minute later, without counting as a failed task.
+* Every payload carries `occurred_at`: the time it was built for a payload read from the course as it is, and
+  the time its task was queued for a deletion.
+* Removing an External tool activity is checked when the task runs, against the course as it is then.
+  Shula hears of a course only if it already holds data for it.
+* A course deletion notice carries only the course id, short name, id number and category.
+* The webhook endpoint setting accepts only `https` addresses with a plain host, and redirects are not followed.
+* HTTP 408 and 429 responses retry later, honouring `Retry-After` (capped at one hour). Other 3xx and 4xx
+  responses drop the task. Logs carry the event type and the HTTP status only.
+* A restore checks each course once rather than once per restored activity, and keeps no record of earlier
+  restores.
+* A bulk sync remembers its course once per run, also when a later chunk is not accepted.
+
+### Removed
+
+* The per-request cache of whether a course uses Shula, which went stale within a request.
+
 ## [2.1.1] - 2026-12-09
 
 Preparation of the `MOODLE_503_STABLE` branch for the Moodle Marketplace
