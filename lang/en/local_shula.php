@@ -18,12 +18,61 @@
  * English strings for the local_shula plugin.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['activityexclusion'] = 'Exclude this activity from Shula AI';
+$string['activityexclusion_header'] = 'Shula AI';
+$string['activityexclusion_help'] = 'Shula AI stops reading this activity\'s content and files. What it already has is kept. The rest of the course is not affected.';
+$string['categorystate'] = 'Shula AI';
+$string['categorystate_badge_disabled'] = 'Disabled';
+$string['categorystate_badge_enabled'] = 'Enabled';
+$string['categorystate_disabled'] = 'Disabled for this category and everything below it';
+$string['categorystate_effective'] = 'Shula AI is currently {$a->state} here ({$a->source}).';
+$string['categorystate_enabled'] = 'Enabled for this category and everything below it';
+$string['categorystate_heading'] = 'Shula AI for {$a}';
+$string['categorystate_inherit'] = 'Inherit from the parent category';
+$string['categorystate_invalid'] = 'Choose one of the options.';
+$string['categorystate_movehint'] = 'Moved this category? Save its setting again so its courses are brought up to date.';
+$string['categorystate_saved'] = 'Shula AI setting saved.';
+$string['categorystate_scope'] = 'This applies to {$a->categories} subcategories and {$a->courses} courses.';
+$string['categorystate_source_category'] = 'set on {$a}';
+$string['categorystate_source_default'] = 'site default';
+$string['categorystate_word_disabled'] = 'disabled';
+$string['categorystate_word_enabled'] = 'enabled';
+$string['coursestate_categoryoff'] = 'Shula AI is turned off for the category this course is in. Contact your administrator.';
+$string['coursestate_disable'] = 'Turn off Shula AI for this course';
+$string['coursestate_disable_help'] = 'Shula AI stops reading this course and students can no longer open it here. Leave this unticked to follow the category\'s setting.';
+$string['coursestate_header'] = 'Shula AI';
+$string['coursestate_notallowed'] = 'Shula AI is already turned off for this course\'s category.';
+$string['disablescope'] = 'What should happen to the subcategories?';
+$string['disablescope_confirm'] = 'This clears the Shula AI setting on {$a->explicit} of {$a->categories} subcategories and turns Shula AI off for {$a->courses} courses. Continue?';
+$string['disablescope_confirm_button'] = 'Disable and reset';
+$string['disablescope_help'] = '**Disable this category and reset all subcategories:** clears the Shula AI setting on every subcategory, so the whole category tree is disabled.
+
+**Disable this category only:** subcategories that have their own setting keep it. Subcategories that were explicitly enabled stay enabled.';
+$string['disablescope_only'] = 'Disable this category only';
+$string['disablescope_only_help'] = 'Subcategories that have their own setting keep it. Subcategories that were explicitly enabled stay enabled.';
+$string['disablescope_required'] = 'Choose what happens to the subcategories.';
+$string['disablescope_reset'] = 'Disable this category and reset all subcategories';
+$string['disablescope_reset_help'] = 'Clears the Shula AI setting on every subcategory, so the whole category tree is disabled.';
+$string['event_activity_exclusion_added'] = 'Activity excluded from Shula AI';
+$string['event_activity_exclusion_removed'] = 'Activity included in Shula AI again';
+$string['event_category_disabled'] = 'Shula AI category disabled';
+$string['event_category_enabled'] = 'Shula AI category enabled';
+$string['event_category_inherit_set'] = 'Shula AI category set to inherit';
+$string['event_category_reset_confirmation_viewed'] = 'Shula AI subcategory reset confirmation viewed';
+$string['event_category_settings_viewed'] = 'Shula AI category settings viewed';
+$string['event_category_subtree_reset'] = 'Shula AI subcategory settings reset';
+$string['event_course_setting_updated'] = 'Shula AI course setting updated';
+$string['event_course_setting_viewed'] = 'Shula AI course setting viewed';
+$string['event_course_shula_disabled'] = 'Shula AI disabled for a course';
+$string['event_course_shula_enabled'] = 'Shula AI course-level disable removed';
+$string['event_course_state_send_failed'] = 'Shula AI course state not delivered';
+$string['event_course_state_sent'] = 'Shula AI course state sent';
 $string['institution_id'] = 'Shula Institution ID';
 $string['institution_id_desc'] = 'The institution ID, a UUID, that Shula assigned to this site.';
 $string['lti_identifier'] = 'Shula tool host';
@@ -39,6 +88,8 @@ $string['privacy:metadata:shula:materials'] = 'Page and label text, activity des
 $string['privacy:metadata:shula:site'] = 'The address of this Moodle site and the institution id Shula assigned to it.';
 $string['privacy:metadata:shula:structure'] = 'Each section\'s id, number, name, summary and visibility, and each activity\'s id, name, type and visibility.';
 $string['task_bulk_sync'] = 'Shula AI: Process Course Bulk Sync';
+$string['task_category_resync'] = 'Shula AI: Bring a category\'s courses up to date';
+$string['task_send_course_state'] = 'Shula AI: Send course state';
 $string['task_send_section_webhook'] = 'Shula AI: Send Section Webhook';
 $string['task_send_webhook'] = 'Shula AI: Send Individual File Webhook';
 $string['webhook_endpoint'] = 'Webhook Endpoint';
@@ -46,5 +97,4 @@ $string['webhook_endpoint_desc'] = 'The full URL of the Shula webhook, which Shu
 $string['webhook_failed'] = 'The Shula outbound sync dispatch failed: HTTP Error Status {$a}';
 $string['webhook_secret'] = 'Webhook Signing Secret';
 $string['webhook_secret_desc'] = 'The cryptographic secret used to generate the HMAC-SHA256 signature for outgoing webhooks. This must exactly match the Webhook Signing Secret generated for this institution.';
-
 $string['webhook_transport_failed'] = 'The Shula outbound sync received no HTTP response from the webhook endpoint: {$a}';

@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -55,6 +55,9 @@ final class observer_test extends advanced_testcase {
      */
     public function test_active_check_caches_result(): void {
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
         $course = $this->getDataGenerator()->create_course();
         set_config('shula_lti_identifier', 'shula', 'local_shula');
 
@@ -81,6 +84,9 @@ final class observer_test extends advanced_testcase {
      */
     public function test_a_stored_value_that_is_not_a_host_matches_nothing(): void {
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
         $course = $this->getDataGenerator()->create_course();
         $this->getDataGenerator()->create_module('lti', [
             'course' => $course->id,

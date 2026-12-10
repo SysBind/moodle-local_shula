@@ -21,7 +21,7 @@
  * with the Shula AI tutor backend.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -48,6 +48,8 @@ class send_section_webhook extends \core\task\adhoc_task {
      * Processes section-level events and dispatches the relevant data to the Shula backend.
      */
     public function execute() {
+        // A task runner process outlives many tasks: read the switches afresh.
+        \local_shula\service\category_state::reset_caches();
         global $DB;
 
         $data = $this->get_custom_data();
@@ -69,6 +71,10 @@ class send_section_webhook extends \core\task\adhoc_task {
         $course = \local_shula\service\course_guard::live_course((int)$courseid);
         if (!$course) {
             mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
+            return;
+        }
+        if (!\local_shula\service\category_state::is_enabled_for_course((int)$courseid)) {
+            mtrace("Shula: Shula AI is disabled for course {$courseid}. Dropping the task.");
             return;
         }
         $courseitem = \local_shula\service\payload_builder::build_course_item($course);

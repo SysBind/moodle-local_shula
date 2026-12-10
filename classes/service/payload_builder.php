@@ -21,7 +21,7 @@
  * tutor backend, ensuring they match the expected schema.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -33,6 +33,62 @@ namespace local_shula\service;
  * Constructs hierarchical JSON structures representing Moodle courses, sections, and modules.
  */
 class payload_builder {
+    /**
+     * The activity types Shula reads content from.
+     *
+     * The single list behind the teacher file areas and the activity-level
+     * exclusion. External tool activities are not on it: they are how a
+     * course uses Shula, not course material.
+     */
+    public const SUPPORTED_MODNAMES = [
+        'resource', 'page', 'folder', 'assign', 'book', 'scorm',
+        'imscp', 'lesson', 'url', 'forum', 'quiz', 'label',
+    ];
+
+    /** The teacher-authored file areas of each supported activity type. */
+    private const TEACHER_FILEAREAS = [
+        'resource' => ['content', 'intro'],
+        'page'     => ['content', 'intro'],
+        'folder'   => ['content', 'intro'],
+        'assign'   => ['introattachment', 'intro'],
+        'book'     => ['chapter', 'intro'],
+        'scorm'    => ['package', 'intro'],
+        'imscp'    => ['content', 'intro'],
+        'lesson'   => ['page_contents', 'intro'],
+        'url'      => ['intro'],
+        'forum'    => ['intro'],
+        'quiz'     => ['intro'],
+        'label'    => ['intro'],
+    ];
+
+    /**
+     * Reports whether Shula reads content from an activity type.
+     *
+     * @param string $modname The module name, such as 'page'.
+     * @return bool True for a type on SUPPORTED_MODNAMES.
+     */
+    public static function is_supported_modname(string $modname): bool {
+        return in_array($modname, self::SUPPORTED_MODNAMES, true);
+    }
+
+    /**
+     * Builds the stand-in for an activity excluded from Shula.
+     *
+     * It is sent instead of the activity, not left out, so Shula does not
+     * read the absence as a deletion: Shula stops updating the activity and
+     * keeps what it has.
+     *
+     * @param \cm_info $cm The course module.
+     * @return array The stub: cmid, modname and shula_excluded.
+     */
+    public static function build_excluded_stub($cm): array {
+        return [
+            'cmid'           => (int)$cm->id,
+            'modname'        => $cm->modname,
+            'shula_excluded' => true,
+        ];
+    }
+
     /**
      * Builds the top-level MoodleCourseItem schema.
      *
@@ -60,6 +116,8 @@ class payload_builder {
             'format'           => $course->format,
             // The section the 'topics' and 'weeks' formats highlight.
             'current_marker'   => isset($course->marker) ? (int)$course->marker : 0,
+            // Whether Shula AI is on for the course now (task 05 state contract).
+            'shula_enabled'    => category_state::is_enabled_for_course((int)$course->id),
         ];
     }
 
@@ -89,6 +147,10 @@ class payload_builder {
         if ($includemodules && !empty($modinfo->sections[$sectioninfo->section])) {
             foreach ($modinfo->sections[$sectioninfo->section] as $cmid) {
                 $cm = $modinfo->cms[$cmid];
+                if (category_state::is_cm_excluded((int)$cm->id)) {
+                    $sectionitem['modules'][] = self::build_excluded_stub($cm);
+                    continue;
+                }
                 $sectionitem['modules'][] = self::build_module_item($cm);
             }
         }
@@ -290,20 +352,11 @@ class payload_builder {
      *                                 and values are arrays of allowed fileareas.
      */
     public static function get_safe_teacher_fileareas(): array {
-        return [
-            'mod_resource'  => ['content', 'intro'],
-            'mod_page'      => ['content', 'intro'],
-            'mod_folder'    => ['content', 'intro'],
-            'mod_assign'    => ['introattachment', 'intro'],
-            'mod_book'      => ['chapter', 'intro'],
-            'mod_scorm'     => ['package', 'intro'],
-            'mod_imscp'     => ['content', 'intro'],
-            'mod_lesson'    => ['page_contents', 'intro'],
-            'mod_url'       => ['intro'],
-            'mod_forum'     => ['intro'],
-            'mod_quiz'      => ['intro'],
-            'mod_label'     => ['intro'],
-        ];
+        $fileareas = [];
+        foreach (self::SUPPORTED_MODNAMES as $modname) {
+            $fileareas['mod_' . $modname] = self::TEACHER_FILEAREAS[$modname];
+        }
+        return $fileareas;
     }
 
     /**
