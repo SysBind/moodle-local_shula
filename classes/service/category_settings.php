@@ -29,8 +29,9 @@ namespace local_shula\service;
  *
  * What the category page does on save, apart from the page itself: the
  * setting, its event, the follow-up resync and the clean-up of settings left
- * by deleted categories. The caller has checked moodle/category:manage in the
- * category's context and the session key.
+ * by deleted categories. save() expects its caller to have checked
+ * moodle/category:manage in the category's context and the session key;
+ * require_manager() and confirm_reset() do those checks.
  */
 final class category_settings {
     /** Form value: inherit from the parent category. */
@@ -47,6 +48,38 @@ final class category_settings {
 
     /** Disable scope (b): disable this category only. */
     public const SCOPE_ONLY = 'only';
+
+    /**
+     * Returns a category its Shula AI page may be opened for, by the current
+     * user: one they hold moodle/category:manage in.
+     *
+     * @param int $categoryid The category id.
+     * @return \core_course_category The category, hidden or not.
+     * @throws \moodle_exception For an unknown category.
+     * @throws \required_capability_exception For a user who cannot manage it.
+     */
+    public static function require_manager(int $categoryid): \core_course_category {
+        $category = \core_course_category::get($categoryid, MUST_EXIST, true);
+        require_capability('moodle/category:manage', \context_coursecat::instance($category->id));
+        return $category;
+    }
+
+    /**
+     * Applies the confirmed "disable and reset all subcategories".
+     *
+     * The confirmation page posts here, so the request must carry the session
+     * key, from a user who manages the category.
+     *
+     * @param int $categoryid The category id.
+     * @return void
+     * @throws \moodle_exception Without a valid session key, or for an unknown category.
+     * @throws \required_capability_exception For a user who cannot manage it.
+     */
+    public static function confirm_reset(int $categoryid): void {
+        require_sesskey();
+        $category = self::require_manager($categoryid);
+        self::save($category->id, self::STATE_DISABLED, self::SCOPE_RESET);
+    }
 
     /**
      * Saves a category's setting.

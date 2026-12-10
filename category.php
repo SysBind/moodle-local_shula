@@ -32,9 +32,8 @@ $id = required_param('id', PARAM_INT);
 $confirm = optional_param('confirm', 0, PARAM_BOOL);
 
 require_login();
-$category = core_course_category::get($id, MUST_EXIST, true);
+$category = category_settings::require_manager($id);
 $context = context_coursecat::instance($category->id);
-require_capability('moodle/category:manage', $context);
 
 $url = new moodle_url('/local/shula/category.php', ['id' => $category->id]);
 $PAGE->set_url($url);
@@ -46,8 +45,7 @@ $PAGE->navbar->add(get_string('categorystate', 'local_shula'), $url);
 
 // Step two of "disable and reset all subcategories": the confirmed POST.
 if ($confirm) {
-    require_sesskey();
-    category_settings::save($category->id, category_settings::STATE_DISABLED, category_settings::SCOPE_RESET);
+    category_settings::confirm_reset($category->id);
     redirect($url, get_string('categorystate_saved', 'local_shula'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
