@@ -85,13 +85,27 @@ final class navigation_test extends advanced_testcase {
     }
 
     /**
-     * Anyone else does not.
+     * Anyone else does not: a teacher, or a manager of a sibling category.
      *
      * @return void
      */
     public function test_others_do_not_get_the_menu_item(): void {
+        global $DB;
         $user = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
         $this->setUser($user);
+        $node = \navigation_node::create('root');
+        local_shula_extend_navigation_category_settings($node, \context_coursecat::instance($this->category->id));
+        $this->assertFalse($node->get('local_shula_categorystate'));
+
+        // A manager of a sibling category gets the item there, and not here.
+        $sibling = $this->getDataGenerator()->create_category();
+        $manager = $this->getDataGenerator()->create_user();
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'manager'], MUST_EXIST);
+        role_assign($roleid, $manager->id, \context_coursecat::instance($sibling->id));
+        $this->setUser($manager);
+        $node = \navigation_node::create('root');
+        local_shula_extend_navigation_category_settings($node, \context_coursecat::instance($sibling->id));
+        $this->assertNotFalse($node->get('local_shula_categorystate'));
         $node = \navigation_node::create('root');
         local_shula_extend_navigation_category_settings($node, \context_coursecat::instance($this->category->id));
         $this->assertFalse($node->get('local_shula_categorystate'));
