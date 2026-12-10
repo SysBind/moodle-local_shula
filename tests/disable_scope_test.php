@@ -234,6 +234,114 @@ final class disable_scope_test extends advanced_testcase {
     }
 
     /**
+     * Only a user who manages the category, there or above it, may open its
+     * page: not a manager of a sibling category, nor a teacher.
+     *
+     * @return void
+     */
+    public function test_only_a_manager_of_the_category_opens_its_page(): void {
+        $this->assertSame((int)$this->child->id, (int)category_settings::require_manager($this->child->id)->id);
+
+        $topmanager = $this->manager_of($this->top);
+        $this->setUser($topmanager);
+        $this->assertSame((int)$this->child->id, (int)category_settings::require_manager($this->child->id)->id);
+
+        $sibling = $this->getDataGenerator()->create_category(['name' => 'Sibling']);
+        $this->setUser($this->manager_of($sibling));
+        $this->assertSame((int)$sibling->id, (int)category_settings::require_manager($sibling->id)->id);
+        foreach ([$this->top, $this->child] as $category) {
+            try {
+                category_settings::require_manager($category->id);
+                $this->fail('A manager of a sibling category opened the page.');
+            } catch (\required_capability_exception $e) {
+                $this->assertSame('nopermissions', $e->errorcode);
+            }
+        }
+
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher'));
+        $this->expectException(\required_capability_exception::class);
+        category_settings::require_manager($this->child->id);
+    }
+
+    /**
+     * An unknown category is refused.
+     *
+     * @return void
+     */
+    public function test_an_unknown_category_is_refused(): void {
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('unknowncategory', 'error', 999999));
+        category_settings::require_manager(999999);
+    }
+
+    /**
+     * The confirmed reset needs the session key and the capability; with both
+     * it disables the category and clears the settings below it.
+     *
+     * @return void
+     */
+    public function test_the_confirmed_reset_needs_the_session_key_and_the_capability(): void {
+        unset($_POST['sesskey'], $_GET['sesskey']);
+        foreach (['' => 'missingparam', 'wrong' => 'invalidsesskey'] as $sesskey => $errorcode) {
+            if ($sesskey) {
+                $_POST['sesskey'] = $sesskey;
+            }
+            try {
+                category_settings::confirm_reset($this->top->id);
+                $this->fail('The reset ran without a valid session key.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame($errorcode, $e->errorcode);
+            }
+            $this->assert_unchanged();
+        }
+
+        $sibling = $this->getDataGenerator()->create_category(['name' => 'Sibling']);
+        $this->setUser($this->manager_of($sibling));
+        $_POST['sesskey'] = sesskey();
+        try {
+            category_settings::confirm_reset($this->top->id);
+            $this->fail('A manager of a sibling category reset the category.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame('nopermissions', $e->errorcode);
+        }
+        $this->assert_unchanged();
+
+        $this->setUser($this->manager_of($this->top));
+        $_POST['sesskey'] = sesskey();
+        category_settings::confirm_reset($this->top->id);
+        unset($_POST['sesskey']);
+        $this->assertFalse(category_state::get_explicit($this->top->id));
+        $this->assertNull(category_state::get_explicit($this->child->id));
+        $this->assertNull(category_state::get_course_override($this->course->id));
+    }
+
+    /**
+     * Checks the tree is as setUp() left it.
+     *
+     * @return void
+     */
+    private function assert_unchanged(): void {
+        $this->assertNull(category_state::get_explicit($this->top->id));
+        $this->assertTrue(category_state::get_explicit($this->child->id));
+        $this->assertFalse(category_state::get_course_override($this->course->id));
+        $this->assertSame([], $this->queued());
+    }
+
+    /**
+     * Creates a user with the manager role in a category.
+     *
+     * @param \core_course_category $category The category.
+     * @return \stdClass The user.
+     */
+    private function manager_of(\core_course_category $category): \stdClass {
+        global $DB;
+        $user = $this->getDataGenerator()->create_user();
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'manager'], MUST_EXIST);
+        role_assign($roleid, $user->id, \context_coursecat::instance($category->id));
+        return $user;
+    }
+
+    /**
      * Returns the custom data of the queued resyncs.
      *
      * @return array[] Their custom data.
