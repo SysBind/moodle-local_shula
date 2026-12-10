@@ -131,6 +131,30 @@ class behat_local_shula extends behat_base {
     }
 
     /**
+     * Opens a category's Shula AI page, or its reset confirmation without a
+     * session key, directly, and checks the page refuses it with the message.
+     *
+     * The error page is left at once, so the step after it does not stop on it.
+     *
+     * @Then /^the Shula AI page of category "([^"]*)"( confirming a reset|) refuses me with "([^"]*)"$/
+     * @param string $idnumber The category idnumber.
+     * @param string $confirm  Not empty to post the reset confirmation, without a session key.
+     * @param string $message  Text the refusal shows.
+     * @return void
+     * @throws ExpectationException When the page opens.
+     */
+    public function the_shula_ai_page_of_category_refuses_me_with(string $idnumber, string $confirm, string $message): void {
+        $params = ['id' => $this->category_id($idnumber)] + ($confirm ? ['confirm' => 1] : []);
+        $session = $this->getSession();
+        $session->visit($this->locate_path((new moodle_url('/local/shula/category.php', $params))->out_as_local_url(false)));
+        $text = $session->getPage()->getText();
+        $session->visit($this->locate_path('/'));
+        if (strpos($text, $message) === false) {
+            throw new ExpectationException("The Shula AI page was not refused with '{$message}'.", $session);
+        }
+    }
+
+    /**
      * Checks the last state the stub received for a course.
      *
      * @Then /^the Shula backend stub should hold "(?P<state>enabled|disabled)" for the course "(?P<shortname>(?:[^"]|\\")*)"$/

@@ -1,4 +1,4 @@
-@local @local_shula
+@local @local_shula @javascript
 Feature: Turn Shula AI on and off for a course category
   In order to choose where Shula AI is used
   As a category manager
@@ -9,16 +9,19 @@ Feature: Turn Shula AI on and off for a course category
       | name  | category | idnumber |
       | Top   | 0        | TOP      |
       | Child | TOP      | CHILD    |
+      | Other | 0        | SIB      |
     And the following "courses" exist:
       | fullname | shortname | category |
       | Course 1 | C1        | CHILD    |
     And the following "users" exist:
       | username | firstname | lastname |
       | catman   | Cat       | Manager  |
+      | sibman   | Sibling   | Manager  |
       | teacher1 | Teacher   | One      |
     And the following "role assigns" exist:
       | user   | role    | contextlevel | reference |
       | catman | manager | Category     | TOP       |
+      | sibman | manager | Category     | SIB       |
     And the following "course enrolments" exist:
       | user     | course | role           |
       | teacher1 | C1     | editingteacher |
@@ -39,6 +42,26 @@ Feature: Turn Shula AI on and off for a course category
   Scenario: A user who cannot manage the category is not offered the setting
     When I am on the "TOP" "Category" page logged in as "teacher1"
     Then "Shula AI" "link" should not exist
+    And the Shula AI page of category "TOP" refuses me with "Sorry, but you do not currently have permissions to do that (Manage categories)"
+
+  Scenario: A manager of a sibling category gets the setting for their category only
+    Given I am on the "SIB" "Category" page logged in as "sibman"
+    And "Shula AI" "link" should exist
+    When I am on the "TOP" "Category" page
+    Then "Shula AI" "link" should not exist
+    And I am on the "CHILD" "Category" page
+    And "Shula AI" "link" should not exist
+    And the Shula AI page of category "TOP" refuses me with "Sorry, but you do not currently have permissions to do that (Manage categories)"
+    And the Shula AI page of category "CHILD" refuses me with "Sorry, but you do not currently have permissions to do that (Manage categories)"
+    And I visit "/course/management.php"
+    And "Shula AI" "link" should not exist
+
+  Scenario: The course management page does not list the setting
+    Given I log in as "catman"
+    When I visit "/course/management.php"
+    And I click on "Top" "link" in the ".category-listing" "css_element"
+    Then I should see "Child" in the ".category-listing" "css_element"
+    And "Shula AI" "link" should not exist
 
   Scenario: Enabling a category enables everything below it, and inherit undoes it
     Given I log in as "catman"
