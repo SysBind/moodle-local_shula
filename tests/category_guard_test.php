@@ -27,6 +27,7 @@
 namespace local_shula;
 
 use advanced_testcase;
+use local_shula\service\category_settings;
 use local_shula\service\category_state;
 use local_shula\service\course_registry;
 use local_shula\service\payload_builder;
@@ -59,6 +60,9 @@ final class category_guard_test extends advanced_testcase {
 
     /** @var string The full sync task. */
     private const BULK = '\\local_shula\\task\\bulk_sync';
+
+    /** @var string The category resync task. */
+    private const RESYNC = '\\local_shula\\task\\category_resync';
 
     /** @var string What a task prints when it drops itself for a course that is off. */
     private const DISABLED = '/Shula AI is disabled for course \\d+\\. Dropping the task\\./';
@@ -159,6 +163,76 @@ final class category_guard_test extends advanced_testcase {
         $this->assertSame([['courseid' => (int)$course->id]], $this->queued(self::STATE));
         $this->assertSame([], $this->queued(self::BULK));
         $this->assertSame([], $this->queued(self::SEND_WEBHOOK));
+    }
+
+    /**
+     * Courses moved with move_courses(), as the course management page does:
+     * into a category that is on, a known course hears its state and is synced
+     * in full; back into one that is off, it hears its state only.
+     *
+     * @return void
+     */
+    public function test_courses_moved_with_move_courses(): void {
+        $known = $this->shula_course($this->off);
+        $unknown = $this->shula_course($this->off);
+        course_registry::remember((int)$known->id);
+        $this->clear_tasks();
+
+        $this->assertTrue(move_courses([$known->id, $unknown->id], $this->on->id));
+
+        $this->assertTrue(category_state::is_enabled_for_course((int)$known->id));
+        $this->assertEqualsCanonicalizing(
+            [['courseid' => (int)$known->id], ['courseid' => (int)$unknown->id]],
+            $this->queued(self::STATE)
+        );
+        $this->assertSame([['courseid' => (int)$known->id]], $this->queued(self::BULK));
+
+        $this->clear_tasks();
+        $this->assertTrue(move_courses([$known->id], $this->off->id));
+        $this->assertFalse(category_state::is_enabled_for_course((int)$known->id));
+        $this->assertSame([['courseid' => (int)$known->id]], $this->queued(self::STATE));
+        $this->assertSame([], $this->queued(self::BULK));
+        $this->assertSame([], $this->queued(self::SEND_WEBHOOK));
+    }
+
+    /**
+     * A category moved from a branch that is off into one that is on follows
+     * its new parent at once. Its courses are brought up to date when its
+     * setting is saved again, as the page says (the move itself runs no
+     * plugin code): each Shula course hears its state, and a known one is
+     * synced in full.
+     *
+     * @return void
+     */
+    public function test_a_moved_category_follows_its_new_parent_and_a_save_resyncs_it(): void {
+        $moved = $this->getDataGenerator()->create_category(['parent' => $this->off->id]);
+        $course = $this->shula_course($moved);
+        course_registry::remember((int)$course->id);
+        $this->assertFalse(category_state::is_enabled_for_course((int)$course->id));
+        $this->clear_tasks();
+
+        \core_course_category::get($moved->id)->change_parent($this->on->id);
+
+        $this->assertTrue(category_state::is_enabled_for_course((int)$course->id));
+        $this->assertSame((int)$this->on->id, category_state::get_course_source((int)$course->id));
+        $this->assertSame([], $this->queued(self::STATE), 'The move itself queues nothing.');
+
+        category_settings::save($moved->id, category_settings::STATE_INHERIT);
+        $resync = new \local_shula\task\category_resync();
+        $resync->set_custom_data($this->queued(self::RESYNC)[0]);
+        ob_start();
+        try {
+            $resync->execute();
+        } finally {
+            ob_end_clean();
+        }
+        $this->assertSame([['courseid' => (int)$course->id]], $this->queued(self::STATE));
+        $this->assertSame([['courseid' => (int)$course->id]], $this->queued(self::BULK));
+
+        // Moved back, the category is off again.
+        \core_course_category::get($moved->id)->change_parent($this->off->id);
+        $this->assertFalse(category_state::is_enabled_for_course((int)$course->id));
+        $this->assertSame((int)$this->off->id, category_state::get_course_source((int)$course->id));
     }
 
     /**
