@@ -47,6 +47,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: curl, gd, intl, mbstring, mysqli, opcache, pgsql, soap, xml, zip
+          ini-values: max_input_vars=5000
           coverage: none
 
       - name: Initialise moodle-plugin-ci
