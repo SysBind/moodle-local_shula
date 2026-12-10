@@ -23,7 +23,7 @@
  * service has none. Only the users an admin authorises for it can use it.
  *
  * @package    local_shula
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
