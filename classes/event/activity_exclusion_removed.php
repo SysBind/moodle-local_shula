@@ -18,7 +18,7 @@
  * Event: activity included in shula ai again.
  *
  * @package    local_shula
- * @copyright  2026 Shula AI
+ * @copyright  2026 Avi Levy <avi@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
