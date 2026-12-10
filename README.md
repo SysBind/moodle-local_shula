@@ -255,4 +255,4 @@ JSON, to the adhoc task's log. Otherwise it logs one line per delivery.
 
 ## License
 
-Copyright Shula AI. Licensed under the GNU General Public License v3 or later; see [LICENSE](LICENSE).
+Copyright 2026 Michael Levinov <michael@sysbind.co.il>. Licensed under the GNU General Public License v3 or later; see [LICENSE](LICENSE).

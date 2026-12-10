@@ -18,7 +18,7 @@
  * The summary at the top of a category's Shula AI page.
  *
  * @package    local_shula
- * @copyright  2026 Shula AI
+ * @copyright  2026 Avi Levy <avi@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
