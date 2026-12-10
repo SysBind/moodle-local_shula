@@ -23,7 +23,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -52,6 +52,9 @@ final class course_deletion_test extends advanced_testcase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
     }
 
     /**
@@ -120,7 +123,7 @@ final class course_deletion_test extends advanced_testcase {
      *
      * Moodle runs hook callbacks without a try/catch, so an exception escaping
      * one would leave the course half deleted. Here the snapshot cannot be
-     * built -- the record lacks its summary, and PHPUnit turns the warning into
+     * built -- the record lacks its summary, and the test turns the warning into
      * an exception -- and the course must still be deleted, with nothing queued
      * and the failure reported.
      *
@@ -138,7 +141,14 @@ final class course_deletion_test extends advanced_testcase {
         unset($record->summary);
         $DB->delete_records('task_adhoc');
 
-        $this->delete_quietly($record);
+        set_error_handler(function (int $errno, string $errstr, string $errfile, int $errline): bool {
+            throw new \ErrorException($errstr, 0, $errno, $errfile, $errline);
+        }, E_WARNING);
+        try {
+            $this->delete_quietly($record);
+        } finally {
+            restore_error_handler();
+        }
 
         $messages = array_map(fn($debugging) => $debugging->message, $this->getDebuggingMessages());
         $this->resetDebugging();

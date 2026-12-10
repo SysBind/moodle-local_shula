@@ -21,11 +21,13 @@
  * and specific course-level events with the Shula AI tutor backend.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_shula\task;
+
+use local_shula\service\category_state;
 
 /**
  * Class send_webhook
@@ -48,6 +50,8 @@ class send_webhook extends \core\task\adhoc_task {
      * Processes module-level and course-level events and dispatches the relevant data to the Shula backend.
      */
     public function execute() {
+        // A task runner process outlives many tasks: read the switches afresh.
+        \local_shula\service\category_state::reset_caches();
         $data = $this->get_custom_data();
         $eventtype = $data->event_type;
         $cmid = $data->cmid;
@@ -59,15 +63,28 @@ class send_webhook extends \core\task\adhoc_task {
             return;
         }
 
-        // A deletion notice carries the course as it was; every other event
-        // reads it now. A course deleted, or marked for deletion, since the
-        // event was queued leaves nothing to report.
+        // A deletion notice carries the course as it was, and always goes,
+        // so Shula can retire a course it holds even when Shula AI is off
+        // for it; its state is the course's state now (false once the
+        // course is gone). Every other event reads the course now. A course
+        // deleted, or marked for deletion, since the event was queued leaves
+        // nothing to report, and a course Shula AI was turned off for since
+        // then sends no content: its state message says so.
         if (isset($data->course_item) && $data->course_item) {
             $courseitem = (array)$data->course_item;
+            $courseitem['shula_enabled'] = category_state::is_enabled_for_course((int)$courseid);
         } else {
             $course = \local_shula\service\course_guard::live_course((int)$courseid);
             if (!$course) {
                 mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
+                return;
+            }
+            if (!category_state::is_enabled_for_course((int)$courseid)) {
+                mtrace("Shula: Shula AI is disabled for course {$courseid}. Dropping the task.");
+                return;
+            }
+            if (($eventtype === 'file_created' || $eventtype === 'file_updated') && category_state::is_cm_excluded((int)$cmid)) {
+                mtrace("Shula: cmid {$cmid} is excluded from Shula AI. Dropping the task.");
                 return;
             }
             $courseitem = \local_shula\service\payload_builder::build_course_item($course);
