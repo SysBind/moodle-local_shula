@@ -58,6 +58,6 @@ The `.gitattributes` rules exclude CI configuration, tests, and `docs/marketplac
 ## Validation status
 
 - Repository metadata and release notes are kept in sync by `tests/packaging_test.php`.
-- `.github/workflows/ci.yml` runs Moodle plugin CI against Moodle 4.5, PHP 8.1–8.3, MariaDB, and PostgreSQL; `.gitlab-ci.yml` retains Moodle plugin CI without the Composer package build template.
+- `.github/workflows/ci.yml` runs Moodle plugin CI against Moodle 4.5, PHP 8.1–8.3, MariaDB, and PostgreSQL.
 - CI uses Composer only to install the separate `moodlehq/moodle-plugin-ci` tool and Moodle's test dependencies, not to install Moodle core or this plugin as Composer packages.
 - Local PHPUnit, PHP syntax, and database checks still need to run in an environment with PHP and Moodle's supported database services. Marketplace review, screenshots, reviewer access, public issue tracker access, service classification, and final account submission remain owner actions.
