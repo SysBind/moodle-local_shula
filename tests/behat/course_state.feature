@@ -1,4 +1,4 @@
-@local @local_shula
+@local @local_shula @javascript
 Feature: Turn Shula AI off for one course
   In order to keep Shula AI out of one course
   As an editing teacher
@@ -23,7 +23,6 @@ Feature: Turn Shula AI off for one course
     And the Shula AI setting of category "ON" is "enabled"
     And the Shula AI setting of category "OFF" is "disabled"
 
-  @javascript
   Scenario: An editing teacher turns Shula AI off for a course and on again
     Given I am on the "C1" "Course editing" page logged in as "teacher1"
     And I expand all fieldsets
