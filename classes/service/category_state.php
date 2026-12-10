@@ -43,8 +43,9 @@ namespace local_shula\service;
  * Reads go through get_config(), served from core's config cache, which
  * set_config() and unset_config() invalidate on every node. Category paths
  * come from core_course_category, whose cache core purges when a category
- * moves. Within one request, answers are kept in a static memo that every
- * setter, and reset_caches(), clears.
+ * moves. Within one request, answers are kept in a static memo, keyed by the
+ * category's path so a moved category resolves afresh, that every setter,
+ * and reset_caches(), clears.
  */
 class category_state {
     /** Prefix of the per-category setting. */
@@ -59,7 +60,7 @@ class category_state {
     /** The state of a course when nothing on its path says otherwise. */
     public const DEFAULT_ENABLED = false;
 
-    /** @var array<int, array{enabled: bool, source: ?int}> Resolved categories, by id. */
+    /** @var array<string, array{enabled: bool, source: ?int}> Resolved categories, by category path. */
     private static $memo = [];
 
     /** @var array<int, int|null> Each course's category id, or null for no course, by course id. */
@@ -100,26 +101,30 @@ class category_state {
      *               the default decided.
      */
     public static function resolve(int $categoryid): array {
-        if (isset(self::$memo[$categoryid])) {
-            return self::$memo[$categoryid];
+        // Without the visibility check: cron and observers run with no user
+        // who could see a hidden category. Core caches the category, and
+        // refreshes it when the category moves.
+        $category = \core_course_category::get($categoryid, IGNORE_MISSING, true);
+        if (!$category) {
+            return ['enabled' => self::DEFAULT_ENABLED, 'source' => null];
+        }
+        // Keyed by path, so a category moved in this request resolves afresh.
+        $path = (string)$category->path;
+        if (isset(self::$memo[$path])) {
+            return self::$memo[$path];
         }
 
         $result = ['enabled' => self::DEFAULT_ENABLED, 'source' => null];
-        // Without the visibility check: cron and observers run with no user
-        // who could see a hidden category.
-        $category = \core_course_category::get($categoryid, IGNORE_MISSING, true);
-        if ($category) {
-            $ids = array_reverse(array_filter(explode('/', (string)$category->path)));
-            foreach ($ids as $id) {
-                $explicit = self::get_explicit((int)$id);
-                if ($explicit !== null) {
-                    $result = ['enabled' => $explicit, 'source' => (int)$id];
-                    break;
-                }
+        $ids = array_reverse(array_filter(explode('/', $path)));
+        foreach ($ids as $id) {
+            $explicit = self::get_explicit((int)$id);
+            if ($explicit !== null) {
+                $result = ['enabled' => $explicit, 'source' => (int)$id];
+                break;
             }
         }
 
-        self::$memo[$categoryid] = $result;
+        self::$memo[$path] = $result;
         return $result;
     }
 
