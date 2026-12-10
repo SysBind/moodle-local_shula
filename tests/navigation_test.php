@@ -27,6 +27,7 @@ namespace local_shula;
 
 use advanced_testcase;
 use local_shula\service\category_state;
+use local_shula\service\payload_builder;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -205,6 +206,68 @@ final class navigation_test extends advanced_testcase {
         $this->setUser($user);
         local_shula_coursemodule_edit_post_actions($data, $this->course);
         $this->assertFalse(category_state::is_cm_excluded($page->cmid));
+    }
+
+    /**
+     * The activity types, each with whether it gets the section: the twelve
+     * supported types do, and others, such as lti, h5pactivity and glossary, do not.
+     *
+     * @return array[] The cases: the type, and whether it gets the section.
+     */
+    public static function activity_types(): array {
+        $cases = [];
+        foreach (payload_builder::SUPPORTED_MODNAMES as $modname) {
+            $cases[$modname] = [$modname, true];
+        }
+        foreach (['lti', 'h5pactivity', 'glossary'] as $modname) {
+            $cases[$modname] = [$modname, false];
+        }
+        return $cases;
+    }
+
+    /**
+     * Each supported type gets the section and saves its exclusion; the other
+     * types get neither.
+     *
+     * @param string $modname  The activity type.
+     * @param bool   $expected Whether it gets the section.
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('activity_types')]
+    public function test_the_section_is_offered_for_the_supported_types(string $modname, bool $expected): void {
+        $this->setAdminUser();
+        $cm = $this->getDataGenerator()->create_module($modname, ['course' => $this->course->id]);
+
+        $this->assertSame($expected, $this->section($modname, null)->elementExists('local_shula_exclude'));
+        $this->assertSame($expected, $this->section($modname, (int)$cm->cmid)->elementExists('local_shula_exclude'));
+
+        $data = (object)['coursemodule' => $cm->cmid, 'modulename' => $modname, 'local_shula_exclude' => 1];
+        local_shula_coursemodule_edit_post_actions($data, $this->course);
+        $this->assertSame($expected, category_state::is_cm_excluded((int)$cm->cmid));
+        if ($expected) {
+            $this->assertEquals(1, $this->section($modname, (int)$cm->cmid)->getElement('local_shula_exclude')->getValue());
+        }
+    }
+
+    /**
+     * The section is hidden when the course's category is off, and when no
+     * category above the course has a setting (the default, off).
+     *
+     * @return void
+     */
+    public function test_no_section_when_the_category_is_off_or_at_the_default(): void {
+        $this->setAdminUser();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $this->course->id]);
+        $this->assertTrue($this->section('page', (int)$page->cmid)->elementExists('local_shula_exclude'));
+
+        category_state::set_explicit($this->category->id, false);
+        $this->assertFalse($this->section('page', null)->elementExists('local_shula_exclude'));
+        $this->assertFalse($this->section('page', (int)$page->cmid)->elementExists('local_shula_exclude'));
+
+        category_state::set_explicit($this->category->id, null);
+        $this->assertNull(category_state::get_source((int)$this->category->id));
+        $this->assertFalse($this->section('page', null)->elementExists('local_shula_exclude'));
+        $this->assertFalse($this->section('page', (int)$page->cmid)->elementExists('local_shula_exclude'));
     }
 
     /**
