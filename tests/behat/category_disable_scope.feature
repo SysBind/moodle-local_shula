@@ -1,4 +1,4 @@
-@local @local_shula
+@local @local_shula @javascript
 Feature: Choose what happens to the subcategories when a category is disabled
   In order to turn Shula AI off for a whole tree, or for one category only
   As a category manager
@@ -19,6 +19,18 @@ Feature: Choose what happens to the subcategories when a category is disabled
     And the Shula AI setting of category "CHILD" is "enabled"
     And I log in as "admin"
     And I open the Shula AI page of category "TOP"
+
+  Scenario: The scope choice opens when Disabled is chosen
+    Then I should not see "What should happen to the subcategories?"
+    And I should not see "Disable this category only"
+    When I set the field "Disabled for this category and everything below it" to "1"
+    Then I should see "What should happen to the subcategories?"
+    And I should see "Disable this category and reset all subcategories"
+    And I should see "Disable this category only"
+    And the field "Disable this category only" matches value "0"
+    And the field "Disable this category and reset all subcategories" matches value "0"
+    And I set the field "Enabled for this category and everything below it" to "1"
+    And I should not see "Disable this category only"
 
   Scenario: The scope has no default and must be chosen
     When I set the field "Disabled for this category and everything below it" to "1"
@@ -58,5 +70,22 @@ Feature: Choose what happens to the subcategories when a category is disabled
     And I press "Save changes"
     And I press "Cancel"
     Then I should see "Shula AI is currently enabled here (set on Top)."
+    And I open the Shula AI page of category "CHILD"
+    And I should see "Shula AI is currently enabled here (set on Child)."
+
+  Scenario: The reset confirmation is refused without a session key or the capability
+    Given the following "users" exist:
+      | username | firstname | lastname |
+      | sibman   | Sibling   | Manager  |
+    And the following "categories" exist:
+      | name    | category | idnumber |
+      | Sibling | 0        | SIB      |
+    And the following "role assigns" exist:
+      | user   | role    | contextlevel | reference |
+      | sibman | manager | Category     | SIB       |
+    Then the Shula AI page of category "TOP" confirming a reset refuses me with "A required parameter (sesskey) was missing"
+    And I log in as "sibman"
+    And the Shula AI page of category "TOP" refuses me with "Sorry, but you do not currently have permissions to do that (Manage categories)"
+    And I log in as "admin"
     And I open the Shula AI page of category "CHILD"
     And I should see "Shula AI is currently enabled here (set on Child)."
