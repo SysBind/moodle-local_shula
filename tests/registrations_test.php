@@ -15,13 +15,12 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Tests for what the plugin registers with core.
+ * Tests for what the plugin registers with core: its hook callback, its
+ * scheduled task and its event observers.
  *
- * The chat drawer is gone (decision D3, 2026-11-02): its Live mode framed a
- * page that throws outside preview mode, and the plugin renders nothing on
- * Moodle's pages any more. The one hook left is the course deletion notice
- * . Publication is gone too, and with it the scheduled task
- * that polled Shula every minute for each course.
+ * The plugin renders nothing on Moodle's pages, so its one hook is the course
+ * deletion notice. Its one scheduled task is the layout check, which makes no
+ * request of its own.
  *
  * @package    local_shula
  * @category   test
@@ -64,14 +63,65 @@ final class registrations_test extends advanced_testcase {
     }
 
     /**
-     * The plugin schedules nothing.
-     *
-     * Its one scheduled task polled Shula for each course's publication manifest
-     * every minute.
+     * The plugin's only scheduled task is the layout check, on every cron
+     * run, and it holds up no other task.
      *
      * @return void
      */
-    public function test_the_plugin_schedules_nothing(): void {
-        $this->assertSame([], \core\task\manager::load_default_scheduled_tasks_for_component('local_shula'));
+    public function test_the_only_scheduled_task_is_the_layout_check(): void {
+        $tasks = \core\task\manager::load_default_scheduled_tasks_for_component('local_shula');
+
+        $this->assertCount(1, $tasks);
+        $task = reset($tasks);
+        $this->assertSame(\local_shula\task\check_layouts::class, get_class($task));
+        $this->assertSame(
+            ['*', '*', '*', '*', '*'],
+            [$task->get_minute(), $task->get_hour(), $task->get_day(), $task->get_month(), $task->get_day_of_week()]
+        );
+        $this->assertFalse((bool)$task->get_disabled());
+
+        // Core no longer runs blocking tasks and warns when asked whether a
+        // task is one, so the registration itself is read.
+        $tasks = null;
+        include(\core_component::get_plugin_directory('local', 'shula') . '/db/tasks.php');
+        $this->assertCount(1, $tasks);
+        $this->assertSame(0, $tasks[0]['blocking']);
+        $this->assertSame('local_shula\task\check_layouts', $tasks[0]['classname']);
+    }
+
+    /**
+     * The plugin observes exactly these events, each with its own callback,
+     * and none of them inside the transaction that raised it.
+     *
+     * No event reports a move of an activity, which is why the layout check
+     * exists.
+     *
+     * @return void
+     */
+    public function test_the_observers_are_these(): void {
+        $observers = null;
+        include(\core_component::get_plugin_directory('local', 'shula') . '/db/events.php');
+
+        $registered = [];
+        foreach ($observers as $observer) {
+            $this->assertSame(['eventname', 'callback', 'internal'], array_keys($observer));
+            $this->assertFalse($observer['internal'], $observer['eventname']);
+            $registered[$observer['eventname']] = $observer['callback'];
+        }
+
+        $this->assertCount(10, $observers);
+        $this->assertSame([
+            '\core\event\course_module_created'  => '\local_shula\observer::course_module_created',
+            '\core\event\course_module_deleted'  => '\local_shula\observer::course_module_deleted',
+            '\core\event\course_restored'        => '\local_shula\observer::course_restored',
+            '\tool_recyclebin\event\course_bin_item_restored'
+                => '\local_shula\observer::course_bin_item_restored',
+            '\core\event\course_updated'         => '\local_shula\observer::course_updated',
+            '\core\event\course_section_created' => '\local_shula\observer::course_section_created',
+            '\core\event\course_section_updated' => '\local_shula\observer::course_section_updated',
+            '\core\event\course_section_deleted' => '\local_shula\observer::course_section_deleted',
+            '\core\event\course_module_updated'  => '\local_shula\observer::course_module_updated',
+            '\core\event\course_deleted'         => '\local_shula\observer::course_deleted_cleanup',
+        ], $registered);
     }
 }

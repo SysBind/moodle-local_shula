@@ -143,5 +143,24 @@ function xmldb_local_shula_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110202, 'local', 'shula');
     }
 
+    if ($oldversion < 2026111700) {
+        // What the layout check knows about each course: the cache revision
+        // it last examined, and the fingerprint of the last snapshot Shula
+        // accepted. Existing rows start as courses it has not examined.
+        $table = new xmldb_table('local_shula_course');
+
+        $field = new xmldb_field('layoutrevision', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'timecreated');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        $field = new xmldb_field('layoutfingerprint', XMLDB_TYPE_CHAR, '64', null, null, null, null, 'layoutrevision');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_plugin_savepoint(true, 2026111700, 'local', 'shula');
+    }
+
     return true;
 }

@@ -41,6 +41,7 @@ use local_shula\service\client;
 use local_shula\service\course_registry;
 use local_shula\tests\fixtures\recording_bulk_sync;
 use local_shula\tests\fixtures\recording_send_section_webhook;
+use local_shula\tests\fixtures\recording_send_structure_sync;
 use local_shula\tests\fixtures\recording_send_webhook;
 
 defined('MOODLE_INTERNAL') || die();
@@ -80,19 +81,22 @@ final class provider_test extends provider_testcase {
      */
     private const DECLARED_AS = [
         // The envelope, including what client::send() adds.
-        'payload.event_type'     => null,
-        'payload.sent_at'        => null,
-        'payload.chunk_index'    => null,
-        'payload.total_chunks'   => null,
-        'payload.issuer'         => 'site',
-        'payload.institution_id' => 'site',
-        'payload.course'         => 'course',
-        'payload.section'        => 'structure',
-        'payload.sections'       => 'structure',
-        'payload.section_id'     => 'structure',
-        'payload.module'         => 'structure',
-        'payload.cmid'           => 'structure',
-        'payload.modname'        => 'structure',
+        'payload.event_type'      => null,
+        'payload.sent_at'         => null,
+        'payload.chunk_index'     => null,
+        'payload.total_chunks'    => null,
+        'payload.sync_id'         => null,
+        'payload.layout_version'  => null,
+        'payload.issuer'          => 'site',
+        'payload.institution_id'  => 'site',
+        'payload.course'          => 'course',
+        'payload.section'         => 'structure',
+        'payload.sections'        => 'structure',
+        'payload.section_id'      => 'structure',
+        'payload.all_section_ids' => 'structure',
+        'payload.module'          => 'structure',
+        'payload.cmid'            => 'structure',
+        'payload.modname'         => 'structure',
         // The course.
         'course.moodle_course_id' => 'course',
         'course.fullname'         => 'course',
@@ -115,6 +119,7 @@ final class provider_test extends provider_testcase {
         // Activities.
         'module.course_module_id'  => 'structure',
         'module.instance_id'       => 'structure',
+        'module.visual_sequence'   => 'structure',
         'module.name'              => 'structure',
         'module.modname'           => 'structure',
         'module.is_visible'        => 'structure',
@@ -134,6 +139,7 @@ final class provider_test extends provider_testcase {
         'item.fileurl'       => 'materials',
         'item.mime_type'     => 'materials',
         'item.file_size'     => 'materials',
+        'item.content_hash'  => 'materials',
         'item.time_created'  => 'materials',
         'item.time_modified' => 'materials',
         'item.license'       => 'materials',
@@ -367,9 +373,9 @@ final class provider_test extends provider_testcase {
      * Records what the tasks send for a course holding every kind of content.
      *
      * Section 1 carries a summary and an email restriction, and holds a page,
-     * a URL and a file resource. The payloads are a bulk sync, a module event,
-     * a module deletion, a section deletion, and the bulk sync's first chunk
-     * as client::send() posts it.
+     * a URL, a file resource and the Shula tool. The payloads are a bulk
+     * sync, a module event, a module deletion, a section deletion, a layout
+     * snapshot, and the bulk sync's first chunk as client::send() posts it.
      *
      * @return array[] The payloads.
      */
@@ -385,6 +391,11 @@ final class provider_test extends provider_testcase {
         $generator->create_module('url', ['course' => $course->id, 'section' => 1,
             'externalurl' => 'https://example.com/reading']);
         $generator->create_module('resource', ['course' => $course->id, 'section' => 1]);
+        // A layout snapshot goes out only for a Shula course Shula knows.
+        set_config('shula_lti_identifier', 'shula.example.com', 'local_shula');
+        $generator->create_module('lti', ['course' => $course->id, 'section' => 1,
+            'toolurl' => 'https://shula.example.com/lti/launch']);
+        course_registry::remember((int)$course->id);
         $DB->set_field(
             'course_sections',
             'summary',
@@ -414,8 +425,11 @@ final class provider_test extends provider_testcase {
         $sectiondeleted->set_custom_data(['courseid' => $course->id, 'sectionid' => 777,
             'action' => 'section_deleted']);
 
+        $snapshot = new recording_send_structure_sync();
+        $snapshot->set_custom_data(['courseid' => $course->id]);
+
         $payloads = [];
-        foreach ([$bulk, $created, $deleted, $sectiondeleted] as $task) {
+        foreach ([$bulk, $created, $deleted, $sectiondeleted, $snapshot] as $task) {
             ob_start();
             try {
                 $task->execute();
@@ -425,6 +439,9 @@ final class provider_test extends provider_testcase {
             $this->assertNotEmpty($task->sent, get_class($task) . ' sent nothing.');
             $payloads = array_merge($payloads, $task->sent);
         }
+        // An External tool has no teacher file areas, and the builder says so.
+        $this->resetDebugging();
+        $this->assertNotEmpty($snapshot->sent[0]['sections'][1]['modules'], 'The snapshot lists no activity.');
         $payloads[] = $this->as_posted($bulk->sent[0]);
 
         return $payloads;

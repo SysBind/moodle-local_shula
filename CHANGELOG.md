@@ -5,6 +5,60 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.2.0] - 2026-11-28
+
+### Added
+
+* Course videos can play inside the Shula tutor without Shula keeping a copy. Shula gives the student a link to
+  `local/shula/media.php` on this site, signed with the webhook secret, naming one student and one video file and
+  expiring after a few hours. The script checks the link, then lets Moodle serve the file as that student, so the
+  activity's own access rules apply to every request. It serves only videos, only from the teacher file areas, and
+  answers every refusal with an empty 403 or 404. Shula turns this on for a site once the site runs this release;
+  until then, and for any video it cannot play in the page, the tutor links to the file in Moodle.
+* Each file sent to Shula now carries `content_hash`, Moodle's hash of the file's content. A signed link is bound
+  to it, so a link stops working when its file is replaced or overwritten.
+
+### Changed
+
+* Videos are large and are requested in many parts, so configuring X-Sendfile (`$CFG->xsendfile` in `config.php`)
+  is advised on a site that uses video playback.
+
+## [2.0.1] - 2026-11-17
+
+### Added
+
+* A moved activity now reaches Shula. Moodle reports no event when an activity is moved to another section or
+  reordered, so Shula kept it where it was. A scheduled task, *Shula AI: Check Course Layouts*, runs with cron,
+  looks at the Shula courses that changed since its last run, and has a snapshot of a course's layout sent when
+  the place of an activity or a section in it changed. It makes no request while nothing moved. The upgrade adds
+  two columns to the plugin's table, and the first run after it sends each Shula course's layout once.
+
+### Changed
+
+* A Shula tool added to a course that already has one is sent as one activity. Every External tool added to a
+  Shula course sent the whole course again, so a tool in each section sent it once per section. The first Shula
+  tool in a course, and one that returns to a course whose last one was removed, still send the whole course.
+
+### Fixed
+
+* A full course sync no longer makes Shula retire most of a course. The sync is sent five sections per request,
+  and Shula read every section missing from a request as deleted, so a course with five or more topics was left
+  with only its last few sections after each full sync. Every request now carries `all_section_ids`, the ids of
+  all the course's sections, and `sync_id`, shared by the requests of one sync. Needs the matching Shula
+  release, which retires only a section that list leaves out.
+* A Shula course restored as a new course, copied, or restored or imported into a course without the Shula tool
+  is now sent to Shula. Such a restore asked whether the course used Shula before it had restored the tool, kept
+  that answer for the rest of the request, and queued nothing. A restore that replaces a Shula course's contents
+  was missed the same way, so Shula kept the replaced activities.
+* A restore that deletes a course's contents and brings no Shula tool back now tells Shula the course stopped
+  using it. Core deletes the tool without an event, so Shula kept the old content until the Moodle course was
+  deleted. The notice is the one deleting the tool by hand sends, and goes out only for a course Shula has
+  accepted data for.
+* The plugin asks whether a course uses Shula each time it needs to know. It kept its first answer for the rest
+  of the request, and a cron process is one request for every task it runs.
+* A change made while an identical task was being sent is no longer lost. The duplicate check counted the running
+  task as pending, although it had already read the content it sends, and queued nothing for the change.
+
 ## [2.0.0] - 2026-11-02
 
 Upgrading from 1.4.0: re-enter the Shula tool host (Site administration > Plugins > Local plugins > Shula AI).

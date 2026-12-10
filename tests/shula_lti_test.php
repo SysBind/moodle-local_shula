@@ -240,6 +240,50 @@ final class shula_lti_test extends advanced_testcase {
     }
 
     /**
+     * Asked about every tool but one, a course uses Shula only when another
+     * of its tools is on the host.
+     *
+     * That tells the first Shula tool in a course from one added later.
+     *
+     * @return void
+     */
+    public function test_one_tool_can_be_left_out_of_the_answer(): void {
+        global $DB;
+
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_lti');
+        $courseid = $this->course_with_own_urls(['toolurl' => 'https://shula-ai.com/lti/launch']);
+        $first = (int)$DB->get_field('lti', 'id', ['course' => $courseid], MUST_EXIST);
+
+        // With no tool left out, or none named, the answer is the usual one.
+        $this->assertTrue(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com'));
+        $this->assertTrue(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com', null));
+        $this->assertFalse(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com', $first));
+
+        // Another vendor's tool in the course is not a Shula tool.
+        $vendor = (int)$generator->create_instance([
+            'course'  => $courseid,
+            'toolurl' => 'https://vendor.example.org/launch',
+        ])->id;
+        $this->assertFalse(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com', $first));
+        $this->assertTrue(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com', $vendor));
+
+        // A second Shula tool, of a site tool this time, by the same URL rule.
+        $typeid = $generator->create_tool_types([
+            'name'    => 'Tool',
+            'baseurl' => 'https://Shula-AI.com/lti/launch/',
+            'state'   => LTI_TOOL_STATE_CONFIGURED,
+        ]);
+        $second = (int)$generator->create_instance(['course' => $courseid, 'typeid' => $typeid])->id;
+        $this->assertTrue(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com', $first));
+        $this->assertTrue(shula_lti::course_uses_shula_lti($courseid, 'shula-ai.com', $second));
+
+        // A tool of another course is not counted, and leaving it out changes nothing.
+        $othercourseid = $this->course_with_own_urls(['toolurl' => 'https://vendor.example.org/launch']);
+        $this->assertFalse(shula_lti::course_uses_shula_lti($othercourseid, 'shula-ai.com', $first));
+        $this->assertFalse(shula_lti::course_uses_shula_lti($courseid, 'not a host', $vendor));
+    }
+
+    /**
      * An activity whose tool type was deleted carries no URL left to match;
      * the deletion notice relies on the course registry, not on this check.
      *

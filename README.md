@@ -20,7 +20,15 @@ Requires Moodle 4.5.
   change in a Shula course.
 
 * **Which courses:** a course is a Shula course when one of its External tool activities uses a tool on the
-  configured Shula tool host. Nothing about any other course is sent.
+  configured Shula tool host. Nothing about any other course is sent. The first Shula tool added to a course sends
+  the whole course; a Shula tool added to it later, one per section for example, is sent like any other activity.
+
+* **Moved activities:** Moodle reports no event when an activity is moved to another section or reordered. A
+  scheduled task, *Shula AI: Check Course Layouts*, runs with cron and looks at the Shula courses that changed
+  since its last run. When the place of an activity or a section changed, it has a snapshot of the course's layout
+  sent: every section with its activities in order, and no text or files. While no course changed, a run is one
+  database query and no request. It can be rescheduled under **Site administration > Server > Tasks > Scheduled
+  tasks**; a moved activity reaches Shula within about two runs.
 
 * **Background delivery:** webhooks are sent by adhoc tasks, so **a running Moodle cron is required** (every minute
   is typical). A delivery that gets no response or a server error is retried by Moodle; one Shula refuses as invalid
@@ -33,7 +41,19 @@ Requires Moodle 4.5.
   activities to a Shula course queues one full sync once it has run: an activity or a section restored from a backup
   file, at once or asynchronously, and an activity restored from the course recycle bin. The plugin's restore hook
   (`backup/moodle2/restore_local_shula_plugin.class.php`) does this, as no event reports such activities. A
-  duplicated activity is reported as a new one.
+  duplicated activity is reported as a new one. A restore that deletes a course's contents and brings no Shula tool
+  back tells Shula the course stopped using it, if Shula has received data for the course.
+
+* **Video playback:** Shula keeps no copy of a course's videos. To play a lecture in the tutor, Shula gives the
+  student a link to `local/shula/media.php` on this site, signed with the webhook secret. The link names one
+  student and one video file, and expires after a few hours. The script checks the link, then lets Moodle serve the
+  file as that student, so the activity's own access rules apply to every request: a student who can no longer open
+  the activity can no longer play the video. When a student asks the tutor about a moment in a video, Shula's
+  server reads one frame at that moment through the same student's link and gives it to the AI model with the
+  question. Moodle checks the student's access for that request as it does for playback, and Shula keeps no copy of
+  the frame. Those requests come from Shula's server address. Shula turns this on for a site once the site runs a
+  release of the plugin that has the script. Videos are large and are requested in many parts, so configuring
+  X-Sendfile (`$CFG->xsendfile` in `config.php`) is advised: the web server then sends the bytes instead of PHP.
 
 * **Course deletion:** when a course Shula has received data for is deleted, Shula is told, so it can remove its
   copy. Courses Shula never received data for are never named to it.
@@ -56,6 +76,13 @@ Requires Moodle 4.5.
 * **Signed requests:** every webhook is signed with HMAC-SHA256 over its body (`X-Moodle-Signature`). The body
   carries the time it was sent (`sent_at`), and Shula rejects a request outside its time window or one it has
   already received. `X-Signature-Version` names the signing scheme.
+
+* **Signed video links:** `media.php` serves only videos, only from the teacher file areas above, and only through
+  Moodle's own file serving with the student's permissions. A link is refused once it expires, when any of its
+  values is changed, when its file was replaced or overwritten after the link was signed, and when the student's
+  account is deleted, suspended or not allowed to log in. A refusal is an empty 403 or 404. A link is as good as
+  the student's access to that one video until it expires, so treat it like any link to a course file. Shula's
+  server uses a student's link the same way to read single frames during a chat (see Video playback above).
 
 * **Opt-out tag:** a teacher can add the configured tag (default `no-shula`) to an activity or resource. Shula then
   receives its name, but none of its text or files.
