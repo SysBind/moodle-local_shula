@@ -18,15 +18,15 @@
  * Version details for the local_shula plugin.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026110300;
+$plugin->version   = 2026120900;
 $plugin->requires  = 2024100700; // Moodle 4.5 LTS.
 $plugin->supported = [405, 405];
 $plugin->component = 'local_shula';
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.0.0';
+$plugin->release   = '2.2.0';

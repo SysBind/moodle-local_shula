@@ -23,7 +23,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -31,7 +31,6 @@ namespace local_shula;
 
 use advanced_testcase;
 use local_shula\service\course_registry;
-use local_shula\service\payload_builder;
 
 /**
  * Class course_deletion_test
@@ -60,6 +59,7 @@ final class course_deletion_test extends advanced_testcase {
      *
      * The notice is built before Moodle removes anything, so it carries the
      * course as it was, and send_webhook sends it without reading the course.
+     * It identifies the course and nothing more: no name, summary or content.
      *
      * @return void
      */
@@ -78,7 +78,12 @@ final class course_deletion_test extends advanced_testcase {
             'courseid'    => (int)$course->id,
             'cmid'        => null,
             'modname'     => 'course',
-            'course_item' => json_decode(json_encode(payload_builder::build_course_item($record)), true),
+            'course_item' => [
+                'moodle_course_id' => (int)$course->id,
+                'shortname'        => $record->shortname,
+                'idnumber'         => $record->idnumber,
+                'categoryid'       => (int)$record->category,
+            ],
         ]], $this->queued_notices());
     }
 
@@ -121,13 +126,12 @@ final class course_deletion_test extends advanced_testcase {
      *
      * Moodle runs hook callbacks without a try/catch, so an exception escaping
      * one would leave the course half deleted. Here the snapshot cannot be
-     * built -- the record lacks its summary, and PHPUnit turns the warning into
-     * an exception -- and the course must still be deleted, with nothing queued
-     * and the failure reported.
+     * built -- the record's id number is an object no string can be made of,
+     * which throws an Error -- and the course must still be deleted, with
+     * nothing queued and the failure reported.
      *
-     * The incomplete record also draws core's own debugging() from the
-     * course_deleted event's snapshot check, so the test looks for the
-     * plugin's message rather than counting calls.
+     * The malformed record may also draw core's own debugging(), so the test
+     * looks for the plugin's message rather than counting calls.
      *
      * @return void
      */
@@ -136,7 +140,7 @@ final class course_deletion_test extends advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         course_registry::remember((int)$course->id);
         $record = $DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST);
-        unset($record->summary);
+        $record->idnumber = new \stdClass();
         $DB->delete_records('task_adhoc');
 
         $this->delete_quietly($record);

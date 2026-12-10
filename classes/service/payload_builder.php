@@ -21,7 +21,7 @@
  * tutor backend, ensuring they match the expected schema.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -33,6 +33,24 @@ namespace local_shula\service;
  * Constructs hierarchical JSON structures representing Moodle courses, sections, and modules.
  */
 class payload_builder {
+    /**
+     * Builds the course item a deletion notice carries.
+     *
+     * Only what Shula needs to identify the course: no content, which a
+     * course on its way out has no reason to send.
+     *
+     * @param \stdClass $course The Moodle course record.
+     * @return array The course item.
+     */
+    public static function build_deletion_item(\stdClass $course): array {
+        return [
+            'moodle_course_id' => (int)$course->id,
+            'shortname'        => (string)($course->shortname ?? ''),
+            'idnumber'         => (string)($course->idnumber ?? ''),
+            'categoryid'       => (int)($course->category ?? 0),
+        ];
+    }
+
     /**
      * Builds the top-level MoodleCourseItem schema.
      *

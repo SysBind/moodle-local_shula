@@ -18,7 +18,7 @@
  * Tells Shula when a course it knows is deleted.
  *
  * @package    local_shula
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -37,8 +37,9 @@ use local_shula\service\payload_builder;
  * is requested, even when cron removes the course later.
  *
  * The notice is the same lti_tool_deleted message that removing the course's
- * Shula tool sends, with the course snapshot taken here, so send_webhook
- * delivers it without reading a course that is gone by then.
+ * Shula tool sends, carrying a minimal snapshot taken here (id, short name,
+ * id number and category), so send_webhook delivers it without reading a
+ * course that is gone by then.
  */
 final class course_deletion {
     /**
@@ -66,7 +67,7 @@ final class course_deletion {
                 'courseid'    => (int)$course->id,
                 'cmid'        => null,
                 'modname'     => 'course',
-                'course_item' => payload_builder::build_course_item($course),
+                'course_item' => payload_builder::build_deletion_item($course),
             ]);
             \core\task\manager::queue_adhoc_task($task);
         } catch (\Throwable $e) {

@@ -21,7 +21,7 @@
  * Shula AI tutor backend.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -33,6 +33,8 @@ namespace local_shula\task;
  * Handles the full synchronization of a Moodle course.
  */
 class bulk_sync extends \core\task\adhoc_task {
+    use delivery;
+
     /**
      * Returns the name of the task for display in the Moodle UI.
      *
@@ -49,23 +51,44 @@ class bulk_sync extends \core\task\adhoc_task {
      */
     public function execute() {
         $data = $this->get_custom_data();
-        $courseid = $data->courseid;
+        $courseid = (int)($data->courseid ?? 0);
 
         $institutionid = get_config('local_shula', 'shula_institution_id');
         if (!$institutionid) {
             return;
         }
 
+        // A newer identical bulk sync sends the same course as it is then.
+        if ($this->is_superseded()) {
+            mtrace("Shula: a newer bulk sync for course {$courseid} is queued. Skipping this one.");
+            return;
+        }
+
+        $this->with_course_lock($courseid, function () use ($courseid, $institutionid): void {
+            $this->dispatch($courseid, (string)$institutionid);
+        });
+    }
+
+    /**
+     * Builds and sends the course in chunks, holding the course's lock.
+     *
+     * @param int    $courseid      The course id.
+     * @param string $institutionid The institution id.
+     * @return void
+     */
+    private function dispatch(int $courseid, string $institutionid): void {
         // A course deleted, or marked for deletion, since the sync was queued
         // has nothing left to sync, and a late bulk sync would revive it in
         // Shula, which cancels a course's deletion grace on any bulk sync.
-        $course = \local_shula\service\course_guard::live_course((int)$courseid);
+        $course = \local_shula\service\course_guard::live_course($courseid);
         if (!$course) {
             mtrace("Shula: course {$courseid} is gone or being deleted. Dropping the task.");
             return;
         }
         $modinfo = get_fast_modinfo($course);
         $courseitem = \local_shula\service\payload_builder::build_course_item($course);
+        // Every chunk carries the time the course was read.
+        $occurredat = $this->occurred_at(true);
 
         // Five sections per request keep each payload a reasonable size.
         $allsections = $modinfo->get_section_info_all();
@@ -73,56 +96,42 @@ class bulk_sync extends \core\task\adhoc_task {
 
         mtrace("Shula: Starting paginated bulk sync for course {$courseid} (" . count($allsections) . " sections).");
 
-        foreach ($sectionchunks as $chunkindex => $sectionchunk) {
-            $sectionspayload = [];
+        // Shula holds data for the course once any chunk is delivered, so
+        // deleting the course later must reach Shula, even when a later
+        // chunk is refused, deferred or fails. Remembered once, after the
+        // chunks, still inside the lock.
+        $delivered = false;
+        try {
+            foreach ($sectionchunks as $chunkindex => $sectionchunk) {
+                $sectionspayload = [];
 
-            foreach ($sectionchunk as $sectioninfo) {
-                $sectionspayload[] = \local_shula\service\payload_builder::build_section_item($sectioninfo, $modinfo, true);
-            }
+                foreach ($sectionchunk as $sectioninfo) {
+                    $sectionspayload[] = \local_shula\service\payload_builder::build_section_item($sectioninfo, $modinfo, true);
+                }
 
-            $payload = [
-                'event_type'     => 'bulk_sync',
-                'institution_id' => $institutionid,
-                'course'         => $courseitem,
-                'sections'       => $sectionspayload,
-                'chunk_index'    => $chunkindex + 1,
-                'total_chunks'   => count($sectionchunks),
-            ];
+                $payload = [
+                    'event_type'     => 'bulk_sync',
+                    'institution_id' => $institutionid,
+                    'course'         => $courseitem,
+                    'sections'       => $sectionspayload,
+                    'chunk_index'    => $chunkindex + 1,
+                    'total_chunks'   => count($sectionchunks),
+                    'occurred_at'    => $occurredat,
+                ];
 
-            try {
-                $delivered = $this->send_payload($payload);
-            } catch (\moodle_exception $e) {
-                if ($e->errorcode === 'webhook_failed' && is_numeric($e->a) && $e->a >= 400 && $e->a < 500) {
-                    mtrace("Shula: Bad request payload (HTTP {$e->a}) on chunk " . ($chunkindex + 1)
-                        . ". Dropping task to prevent queue stall.");
+                $outcome = $this->deliver($payload, 'bulk_sync');
+                if ($outcome === self::DROPPED || $outcome === self::DEFERRED) {
+                    // A retry sends every chunk again, from the first.
                     return;
                 }
-                throw $e;
+                $delivered = $delivered || $outcome === self::DELIVERED;
             }
-
-            // Shula now holds data for this course, so deleting the course later
-            // must reach Shula.
+        } finally {
             if ($delivered) {
-                \local_shula\service\course_registry::remember((int)$courseid);
+                $this->remember_live_course($courseid);
             }
         }
 
         mtrace("Shula: Bulk sync completed for course {$courseid}.");
-    }
-
-    /**
-     * Sends one payload to Shula.
-     *
-     * A seam: the tests subclass this task to record a payload, or refuse it,
-     * without a live Shula.
-     *
-     * @param array $payload The webhook payload.
-     * @return bool True when Shula accepted the payload, false when the plugin
-     *              is not configured to send it.
-     * @throws \moodle_exception From client::send(), for any payload Shula did
-     *                           not accept.
-     */
-    protected function send_payload(array $payload): bool {
-        return \local_shula\service\client::send($payload);
     }
 }

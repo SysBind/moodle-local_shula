@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -36,7 +36,7 @@ require_once($CFG->libdir . '/adminlib.php');
  * Class settings_test
  *
  * @group local_shula
- * @coversNothing
+ * @covers \local_shula\admin\https_url_setting
  */
 final class settings_test extends advanced_testcase {
     /**
@@ -64,5 +64,47 @@ final class settings_test extends advanced_testcase {
      */
     public function test_the_webhook_endpoint_is_empty_by_default(): void {
         $this->assertSame('', $this->setting('shula_webhook_endpoint')->get_defaultsetting());
+    }
+    /**
+     * The endpoint setting saves an https URL with a host, or nothing.
+     *
+     * @dataProvider endpoint_provider
+     * @param string $value    The submitted value.
+     * @param bool   $accepted Whether the setting saves it.
+     * @return void
+     */
+    public function test_the_webhook_endpoint_accepts_only_https(string $value, bool $accepted): void {
+        $setting = $this->setting('shula_webhook_endpoint');
+        $this->assertInstanceOf(\local_shula\admin\https_url_setting::class, $setting);
+
+        $error = $setting->write_setting($value);
+
+        if ($accepted) {
+            $this->assertSame('', $error);
+            $this->assertSame(trim($value), (string)get_config('local_shula', 'shula_webhook_endpoint'));
+        } else {
+            $this->assertSame(get_string('webhook_endpoint_https', 'local_shula'), $error);
+            $this->assertSame('', (string)get_config('local_shula', 'shula_webhook_endpoint'));
+        }
+    }
+
+    /**
+     * Endpoint values, and whether the setting saves them.
+     *
+     * @return array Value and verdict by case name.
+     */
+    public static function endpoint_provider(): array {
+        return [
+            'empty'        => ['', true],
+            'https'        => ['https://shula.invalid/api/v1/webhook/moodle/', true],
+            'https upper'  => ['HTTPS://shula.invalid/hook', true],
+            'plain http'   => ['http://shula.invalid/api/v1/webhook/moodle/', false],
+            'no scheme'    => ['shula.invalid/api/v1/webhook/moodle/', false],
+            'other scheme' => ['ftp://shula.invalid/', false],
+            'no host'      => ['https:///hook', false],
+            'unclean'      => ['https://shula.invalid/<script>', false],
+            'user'         => ['https://user@shula.invalid/x', false],
+            'user and password' => ['https://user:pass@shula.invalid/x', false],
+        ];
     }
 }

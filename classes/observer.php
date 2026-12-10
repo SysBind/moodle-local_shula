@@ -21,7 +21,7 @@
  * content with the Shula AI tutor backend.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -31,10 +31,40 @@ namespace local_shula;
  * Class observer
  *
  * Handles Moodle events related to courses, modules, and sections.
+ *
+ * Every callback only decides whether to queue an adhoc task: the payload is
+ * built and sent by the task, under cron. Each callback is guarded, so nothing
+ * it does can reach core's event dispatcher, which catches \Exception only,
+ * and so can never break the teacher's request. The plugin sends nothing until
+ * the institution id, the webhook endpoint and the Shula tool host are all set,
+ * and no callback queues work before that.
  */
 class observer {
-    /** @var array Whether each course uses Shula, cached for the current request. */
-    private static $activecoursecache = [];
+    /**
+     * Reports a failure a callback kept from core, for developers.
+     *
+     * @param \core\event\base $event The event being observed.
+     * @param \Throwable       $e     The failure.
+     * @return void
+     */
+    private static function report(\core\event\base $event, \Throwable $e): void {
+        debugging('local_shula: observer failed for ' . $event->eventname . ': ' . $e->getMessage(), DEBUG_DEVELOPER);
+    }
+
+    /**
+     * Reports whether the plugin is configured to send anything at all.
+     *
+     * @return bool True when the institution id, the webhook endpoint and the
+     *              Shula tool host are all set.
+     */
+    private static function is_configured(): bool {
+        foreach (['shula_institution_id', 'shula_webhook_endpoint', 'shula_lti_identifier'] as $name) {
+            if (trim((string)get_config('local_shula', $name)) === '') {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /**
      * Determines whether a course module was published by Shula.
@@ -45,67 +75,56 @@ class observer {
      * it inside add_moduleinfo). The plugin no longer publishes, but modules
      * published by plugin 1.3 and 1.4 can remain in a course.
      *
-     * @param int         $cmid     The course module id.
-     * @param object|null $snapshot The event's course_modules snapshot, when it
-     *                              has one. Required for a deletion event: the
-     *                              row is already gone by the time it fires.
+     * @param int $cmid The course module id.
      * @return bool True when the module belongs to Shula and must not be
      *              reported back to Shula.
      */
-    private static function is_shula_managed_module($cmid, $snapshot = null) {
+    private static function is_shula_managed_module(int $cmid): bool {
         global $DB;
 
-        $cmid = (int)$cmid;
         if ($cmid <= 0) {
             return false;
         }
-
-        if (
-            $snapshot !== null && isset($snapshot->idnumber)
-                && \local_shula\service\managed_module::is_managed_idnumber($snapshot->idnumber)
-        ) {
-            return true;
-        }
-
         $idnumber = $DB->get_field('course_modules', 'idnumber', ['id' => $cmid]);
-        if (
-            $idnumber !== false
-                && \local_shula\service\managed_module::is_managed_idnumber($idnumber)
-        ) {
-            return true;
-        }
+        return $idnumber !== false && \local_shula\service\managed_module::is_managed_idnumber($idnumber);
+    }
 
-        return false;
+    /**
+     * Determines whether a deleted course module was published by Shula.
+     *
+     * The course_modules row is already gone, so only the event's own
+     * snapshot can tell. An event without one counts as not managed.
+     *
+     * @param \core\event\course_module_deleted $event The event object.
+     * @return bool True when the snapshot marks the module as Shula's.
+     */
+    private static function was_shula_managed_module(\core\event\course_module_deleted $event): bool {
+        try {
+            $snapshot = $event->get_record_snapshot('course_modules', $event->objectid);
+        } catch (\coding_exception $e) {
+            return false;
+        }
+        return is_object($snapshot) && isset($snapshot->idnumber)
+            && \local_shula\service\managed_module::is_managed_idnumber($snapshot->idnumber);
     }
 
     /**
      * Determines if Shula LTI tool is active within a given course.
      *
      * True when one of the course's External tool activities uses a tool on
-     * the configured Shula tool host (\local_shula\service\shula_lti).
+     * the configured Shula tool host (\local_shula\service\shula_lti). Read
+     * afresh on every call: a cached answer goes stale as soon as the tool is
+     * added or removed in the same request.
      *
      * @param int $courseid The Moodle course ID.
-     * @param bool $clearcache If true, ignores the static cache and forces a DB query.
      * @return bool True if Shula is active, false otherwise.
      */
-    private static function is_shula_active_in_course($courseid, $clearcache = false) {
-        $identifier = get_config('local_shula', 'shula_lti_identifier');
-
-        if (empty($identifier)) {
+    private static function is_shula_active_in_course(int $courseid): bool {
+        $identifier = (string)get_config('local_shula', 'shula_lti_identifier');
+        if ($identifier === '' || $courseid <= 0) {
             return false;
         }
-
-        if ($clearcache) {
-            unset(self::$activecoursecache[$courseid]);
-        }
-
-        if (isset(self::$activecoursecache[$courseid])) {
-            return self::$activecoursecache[$courseid];
-        }
-
-        $isactive = \local_shula\service\shula_lti::course_uses_shula_lti((int)$courseid, $identifier);
-        self::$activecoursecache[$courseid] = $isactive;
-        return $isactive;
+        return \local_shula\service\shula_lti::course_uses_shula_lti($courseid, $identifier);
     }
 
     /**
@@ -113,7 +132,8 @@ class observer {
      *
      * The registry row is what the deletion notice reads. The notice itself is
      * queued earlier, from the before_course_deleted hook, while the course
-     * still exists.
+     * still exists. Runs whatever the configuration, so the table never
+     * outlives its courses.
      *
      * XMLDB foreign keys are documentation on some supported databases, so they
      * must never be the only cleanup mechanism.
@@ -121,7 +141,11 @@ class observer {
      * @param \core\event\course_deleted $event The event object.
      */
     public static function course_deleted_cleanup(\core\event\course_deleted $event) {
-        \local_shula\service\course_registry::forget((int)$event->courseid);
+        try {
+            \local_shula\service\course_registry::forget((int)$event->courseid);
+        } catch (\Throwable $e) {
+            self::report($event, $e);
+        }
     }
 
     /**
@@ -130,10 +154,20 @@ class observer {
      * @param \core\event\course_updated $event The event object.
      */
     public static function course_updated(\core\event\course_updated $event) {
-        if (!self::is_shula_active_in_course($event->courseid)) {
-            return;
+        try {
+            $courseid = (int)$event->courseid;
+            if (!self::is_configured() || !self::is_shula_active_in_course($courseid)) {
+                return;
+            }
+            self::queue_once(new \local_shula\task\send_webhook(), [
+                'event_type' => 'course_sync',
+                'courseid'   => $courseid,
+                'cmid'       => null,
+                'modname'    => null,
+            ]);
+        } catch (\Throwable $e) {
+            self::report($event, $e);
         }
-        self::queue_course_task('course_sync', $event);
     }
 
     /**
@@ -142,82 +176,69 @@ class observer {
      * @param \core\event\course_module_created $event The event object.
      */
     public static function course_module_created(\core\event\course_module_created $event) {
-        // A module Shula published is never reported back to Shula, or Shula
-        // would read its own output as course material.
-        if (self::is_shula_managed_module($event->contextinstanceid)) {
-            return;
-        }
-
-        $modname = $event->other['modulename'] ?? '';
-
-        if ($modname === 'lti') {
-            // Look again: the tool created here may be what makes the course
-            // use Shula, and an earlier lookup in this request may have cached
-            // the course as not using it.
-            if (self::is_shula_active_in_course($event->courseid, true)) {
-                $task = new \local_shula\task\bulk_sync();
-                $task->set_custom_data(['courseid' => $event->courseid]);
-                \core\task\manager::queue_adhoc_task($task);
+        try {
+            if (!self::is_configured()) {
                 return;
             }
-        }
+            $courseid = (int)$event->courseid;
+            $cmid = (int)$event->contextinstanceid;
 
-        if (!self::is_shula_active_in_course($event->courseid)) {
-            return;
+            // A module Shula published is never reported back to Shula, or
+            // Shula would read its own output as course material.
+            if (self::is_shula_managed_module($cmid) || !self::is_shula_active_in_course($courseid)) {
+                return;
+            }
+
+            $modname = (string)($event->other['modulename'] ?? 'unknown');
+            if ($modname === 'lti') {
+                // The tool created here may be what makes the course use
+                // Shula: send the whole course.
+                self::queue_once(new \local_shula\task\bulk_sync(), ['courseid' => $courseid]);
+                return;
+            }
+            self::queue_module_task('file_created', $courseid, $cmid, $modname);
+        } catch (\Throwable $e) {
+            self::report($event, $e);
         }
-        self::queue_webhook_task('file_created', $event);
     }
 
     /**
      * Observer for course module deletion events.
      *
+     * Removing an External tool activity may end Shula in the course. That is
+     * decided when the task runs, on the course's state then, and only a
+     * course Shula holds data for is ever named to it.
+     *
      * @param \core\event\course_module_deleted $event The event object.
      */
     public static function course_module_deleted(\core\event\course_module_deleted $event) {
-        global $DB;
-
-        // The course_modules row is already gone by now, so the idnumber has to
-        // come from the event's own snapshot.
-        $snapshot = null;
         try {
-            $snapshot = $event->get_record_snapshot('course_modules', $event->objectid);
-        } catch (\coding_exception $e) {
-            // The event was raised without a snapshot; fall back to the table.
-            $snapshot = null;
-        }
-        if (self::is_shula_managed_module($event->contextinstanceid, $snapshot)) {
-            return;
-        }
-
-        $modname = $event->other['modulename'] ?? 'UNKNOWN';
-
-        if ($modname === 'lti') {
-            // Look again, now that the activity is gone.
-            if (!self::is_shula_active_in_course($event->courseid, true)) {
-                // The course no longer uses Shula: send the course as it is,
-                // so Shula can identify it.
-                $course = $DB->get_record('course', ['id' => $event->courseid]);
-                $courseitem = $course ? \local_shula\service\payload_builder::build_course_item($course) : null;
-
-                $task = new \local_shula\task\send_webhook();
-                $task->set_custom_data([
-                    'event_type'  => 'lti_tool_deleted',
-                    'courseid'    => $event->courseid,
-                    'cmid'        => null,
-                    'modname'     => 'lti',
-                    'course_item' => $courseitem,
-                ]);
-                \core\task\manager::queue_adhoc_task($task);
+            if (!self::is_configured() || self::was_shula_managed_module($event)) {
                 return;
             }
-            // Another Shula tool remains in the course: report this deletion
-            // like any other.
-        }
+            $courseid = (int)$event->courseid;
+            $cmid = (int)$event->contextinstanceid;
+            $modname = (string)($event->other['modulename'] ?? 'unknown');
 
-        if (!self::is_shula_active_in_course($event->courseid)) {
-            return;
+            $known = \local_shula\service\course_registry::is_known($courseid);
+            if ($modname === 'lti') {
+                if ($known || self::is_shula_active_in_course($courseid)) {
+                    self::queue_once(new \local_shula\task\send_webhook(), [
+                        'event_type' => 'lti_tool_check',
+                        'courseid'   => $courseid,
+                        'cmid'       => $cmid,
+                        'modname'    => 'lti',
+                    ]);
+                }
+                return;
+            }
+
+            if ($known || self::is_shula_active_in_course($courseid)) {
+                self::queue_module_task('file_deleted', $courseid, $cmid, $modname);
+            }
+        } catch (\Throwable $e) {
+            self::report($event, $e);
         }
-        self::queue_webhook_task('file_deleted', $event);
     }
 
     /**
@@ -226,12 +247,8 @@ class observer {
      * @param \core\event\course_restored $event The event object.
      */
     public static function course_restored(\core\event\course_restored $event) {
-        if (!self::is_shula_active_in_course($event->courseid)) {
-            return;
-        }
-        $task = new \local_shula\task\bulk_sync();
-        $task->set_custom_data(['courseid' => $event->courseid]);
-        \core\task\manager::queue_adhoc_task($task);
+        // The restore helper keeps every failure from the request itself.
+        self::sync_restored_course((int)$event->courseid);
     }
 
     /**
@@ -247,89 +264,68 @@ class observer {
      * @param \tool_recyclebin\event\course_bin_item_restored $event The event object.
      */
     public static function course_bin_item_restored(\tool_recyclebin\event\course_bin_item_restored $event) {
+        // The restore helper keeps every failure from the request itself.
         self::sync_restored_course((int)$event->courseid);
     }
 
     /**
-     * Queues one bulk sync for a course a restore added activities to, if the
-     * course uses Shula.
+     * Queues one bulk sync for a course a restore added to, if the course
+     * uses Shula.
      *
      * A restore inserts activities without firing course_module_created, so a
      * bulk sync of the course is how Shula hears of them. Called by the
-     * recycle-bin observer and by the restore hook
-     * (backup/moodle2/restore_local_shula_plugin.class.php), which core calls
-     * once per restored activity: the first call queues the sync, and the
-     * others find it pending.
+     * restore observers and by the restore hook
+     * (backup/moodle2/restore_local_shula_plugin.class.php). A bulk sync
+     * already pending covers the call. Never throws: a restore must not fail
+     * because of Shula.
      *
      * @param int $courseid The course the restore added to.
-     * @return void
+     * @return bool True when the course uses Shula and a bulk sync for it is
+     *              queued or pending.
      */
-    public static function sync_restored_course(int $courseid): void {
-        // Look again: the restored activity may be the Shula tool itself, and an
-        // earlier lookup in this request cached the course as not Shula-active.
-        if (!self::is_shula_active_in_course($courseid, true)) {
-            return;
+    public static function sync_restored_course(int $courseid): bool {
+        try {
+            if (!self::is_configured() || !self::is_shula_active_in_course($courseid)) {
+                return false;
+            }
+            self::queue_once(new \local_shula\task\bulk_sync(), ['courseid' => $courseid]);
+            return true;
+        } catch (\Throwable $e) {
+            debugging('local_shula: could not queue the sync of restored course ' . $courseid . ': '
+                . $e->getMessage(), DEBUG_DEVELOPER);
+            return false;
         }
-
-        // A bulk sync already pending covers this restore.
-        $customdata = ['courseid' => $courseid];
-        if (\local_shula\service\task_dedupe::is_pending('\\local_shula\\task\\bulk_sync', $customdata)) {
-            return;
-        }
-
-        $task = new \local_shula\task\bulk_sync();
-        $task->set_custom_data($customdata);
-        \core\task\manager::queue_adhoc_task($task);
     }
 
     /**
      * Queues a module-level webhook task, unless an identical one is pending.
      *
      * @param string $eventtype The type of event (e.g., 'file_created').
-     * @param object $event The Moodle event object.
+     * @param int    $courseid  The course id.
+     * @param int    $cmid      The course module id.
+     * @param string $modname   The module type.
+     * @return void
      */
-    private static function queue_webhook_task($eventtype, $event) {
-        $customdata = [
+    private static function queue_module_task(string $eventtype, int $courseid, int $cmid, string $modname): void {
+        self::queue_once(new \local_shula\task\send_webhook(), [
             'event_type' => $eventtype,
-            'cmid'       => $event->contextinstanceid,
-            'courseid'   => $event->courseid,
-            'modname'    => $event->other['modulename'] ?? 'unknown',
-        ];
-
-        // Through task_dedupe, because customdata is a TEXT column: an equality
-        // condition on one raises dml_exception rather than returning false.
-        $classname = '\\local_shula\\task\\send_webhook';
-        if (\local_shula\service\task_dedupe::is_pending($classname, $customdata)) {
-            return;
-        }
-
-        $task = new \local_shula\task\send_webhook();
-        $task->set_custom_data($customdata);
-        \core\task\manager::queue_adhoc_task($task);
+            'cmid'       => $cmid,
+            'courseid'   => $courseid,
+            'modname'    => $modname,
+        ]);
     }
 
     /**
-     * Queues a course-level sync task, unless an identical one is pending.
+     * Queues a task, unless an identical one is pending and not yet started.
      *
-     * @param string $eventtype The type of event (e.g., 'course_sync').
-     * @param object $event The Moodle event object.
+     * @param \core\task\adhoc_task $task       The task.
+     * @param array                 $customdata Its custom data.
+     * @return void
      */
-    private static function queue_course_task($eventtype, $event) {
-        $customdata = [
-            'event_type' => $eventtype,
-            'courseid'   => $event->courseid,
-            'cmid'       => null,
-            'modname'    => null,
-        ];
-
-        // Through task_dedupe, because customdata is a TEXT column: an equality
-        // condition on one raises dml_exception rather than returning false.
-        $classname = '\\local_shula\\task\\send_webhook';
-        if (\local_shula\service\task_dedupe::is_pending($classname, $customdata)) {
+    private static function queue_once(\core\task\adhoc_task $task, array $customdata): void {
+        if (\local_shula\service\task_dedupe::is_pending('\\' . get_class($task), $customdata)) {
             return;
         }
-
-        $task = new \local_shula\task\send_webhook();
         $task->set_custom_data($customdata);
         \core\task\manager::queue_adhoc_task($task);
     }
@@ -364,22 +360,36 @@ class observer {
     /**
      * Queues the section webhook task for a section event in a Shula course.
      *
-     * @param object $event The Moodle event object.
-     * @param string $action The action performed (e.g., 'section_created').
+     * A created or updated section is sent as it is when the task runs, so an
+     * identical pending task covers it. A deletion is always queued.
+     *
+     * @param \core\event\base $event  The Moodle event object.
+     * @param string           $action The action performed (e.g., 'section_created').
+     * @return void
      */
-    private static function handle_section_event($event, $action) {
-        if (!self::is_shula_active_in_course($event->courseid)) {
-            return;
-        }
+    private static function handle_section_event(\core\event\base $event, string $action): void {
+        try {
+            $courseid = (int)$event->courseid;
+            if (!self::is_configured() || !self::is_shula_active_in_course($courseid)) {
+                return;
+            }
 
-        $task = new \local_shula\task\send_section_webhook();
-        $task->set_custom_data([
-            'courseid'  => $event->courseid,
-            // The event's object is the section.
-            'sectionid' => $event->objectid,
-            'action'    => $action,
-        ]);
-        \core\task\manager::queue_adhoc_task($task);
+            $customdata = [
+                'courseid'  => $courseid,
+                // The event's object is the section.
+                'sectionid' => (int)$event->objectid,
+                'action'    => $action,
+            ];
+            $task = new \local_shula\task\send_section_webhook();
+            if ($action === 'section_deleted') {
+                $task->set_custom_data($customdata);
+                \core\task\manager::queue_adhoc_task($task);
+                return;
+            }
+            self::queue_once($task, $customdata);
+        } catch (\Throwable $e) {
+            self::report($event, $e);
+        }
     }
 
     /**
@@ -388,15 +398,20 @@ class observer {
      * @param \core\event\course_module_updated $event The event object.
      */
     public static function course_module_updated(\core\event\course_module_updated $event) {
-        // Never report a module Shula published.
-        if (self::is_shula_managed_module($event->contextinstanceid)) {
-            return;
-        }
+        try {
+            if (!self::is_configured()) {
+                return;
+            }
+            $courseid = (int)$event->courseid;
+            $cmid = (int)$event->contextinstanceid;
 
-        if (!self::is_shula_active_in_course($event->courseid)) {
-            return;
+            // Never report a module Shula published.
+            if (self::is_shula_managed_module($cmid) || !self::is_shula_active_in_course($courseid)) {
+                return;
+            }
+            self::queue_module_task('file_updated', $courseid, $cmid, (string)($event->other['modulename'] ?? 'unknown'));
+        } catch (\Throwable $e) {
+            self::report($event, $e);
         }
-
-        self::queue_webhook_task('file_updated', $event);
     }
 }
