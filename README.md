@@ -1,16 +1,18 @@
 # Shula AI for Moodle (local_shula)
 
-[![pipeline status](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/pipeline.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![coverage report](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/badges/main/coverage.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/commits/main)
-[![Latest Release](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/badges/release.svg)](https://gitlab.sysbind.biz/Developers/moodle-plugins/moodle-local_shula/-/releases)
+[![Moodle plugin CI (MOODLE_405_STABLE)](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml/badge.svg?branch=MOODLE_405_STABLE)](https://github.com/sysbind/moodle-local_shula/actions/workflows/ci.yml?query=branch%3AMOODLE_405_STABLE)
+[![Latest Release (MOODLE_405_STABLE)](https://img.shields.io/github/v/release/sysbind/moodle-local_shula?filter=MOODLE_405_STABLE-v*&sort=date&display_name=tag)](https://github.com/sysbind/moodle-local_shula/releases?q=tag%3AMOODLE_405_STABLE-v+draft%3Afalse+prerelease%3Afalse)
 
+[Source code](https://github.com/sysbind/moodle-local_shula) · [Report issues](https://github.com/sysbind/moodle-local_shula/issues) · [License](LICENSE)
 
 Connects a Moodle site to Shula, an AI tutor that students and teachers open through an External tool (LTI)
 activity. For each course that uses the Shula tool, the plugin sends Shula the course's structure and
 teacher-provided content whenever they change, so the tutor works from the current material. It changes nothing
 in Moodle's courses and shows nothing on Moodle's pages.
 
-Requires Moodle 4.5.
+Requires Moodle 4.5, the only Moodle version this release declares support for in `version.php`. The plugin is
+licensed under GNU GPL v3 or later. Installation uses Moodle's plugin installer or the `local/shula` directory;
+the plugin has no Composer dependencies or third-party libraries to install.
 
 ---
 
@@ -24,7 +26,7 @@ Requires Moodle 4.5.
   the whole course; a Shula tool added to it later, one per section for example, is sent like any other activity.
 
 * **Moved activities:** Moodle reports no event when an activity is moved to another section or reordered. A
-  scheduled task, *Shula AI: Check Course Layouts*, runs with cron and looks at the Shula courses that changed
+  scheduled task, *Shula AI: Check course layouts*, runs with cron and looks at the Shula courses that changed
   since its last run. When the place of an activity or a section changed, it has a snapshot of the course's layout
   sent: every section with its activities in order, and no text or files. While no course changed, a run is one
   database query and no request. It can be rescheduled under **Site administration > Server > Tasks > Scheduled
@@ -120,14 +122,14 @@ administrator access to enable web services and create a user, a role and a toke
 
 4. Go to **Site administration > Plugins > Local plugins > Shula AI** and enter:
 
-   * **Shula Institution ID:** the institution ID Shula gave you.
-   * **Webhook Signing Secret:** the signing secret Shula gave you.
-   * **Webhook Endpoint:** the webhook URL Shula gave you, such as
+   * **Shula institution ID:** the institution ID Shula gave you.
+   * **Webhook signing secret:** the signing secret Shula gave you.
+   * **Webhook endpoint:** the webhook URL Shula gave you, such as
      `https://shula.example.com/api/v1/webhook/moodle/`. Nothing is sent while it is empty.
    * **Shula tool host:** the host of the Shula tool URL, with its port if the URL has one (for example
      `tool.example.com`, or `localhost:8000` for local development). A course is synced when one of its External
      tool activities uses a tool on this host. Empty by default: until it is set, no course is synced.
-   * **AI Exclusion Tag:** the tag that keeps an activity's content from Shula (default `no-shula`).
+   * **AI exclusion tag:** the tag that keeps an activity's content from Shula (default `no-shula`).
 
 ### Step 2: Give Shula Access to the Course Files (File Pull)
 
