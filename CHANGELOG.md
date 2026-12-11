@@ -5,6 +5,15 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.2.1] - 2026-12-10
+
+### Changed
+
+* Prepare the package and documentation for Moodle Marketplace submission. No synchronization or database behavior changed.
+* Remove the plugin Composer manifest; installation uses Moodle's plugin installer and `version.php` metadata.
+* Include the full PHPUnit suite in release archives and expand the GitHub Actions validation gates and edge-case tests.
+* Use sentence case for administrator settings and task names.
+
 ## [2.2.0] - 2026-11-28
 
 ### Added

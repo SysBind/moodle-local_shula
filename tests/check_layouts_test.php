@@ -83,7 +83,7 @@ final class check_layouts_test extends advanced_testcase {
      */
     public function test_the_task_names_itself(): void {
         $this->assertTrue(get_string_manager()->string_exists('task_check_layouts', 'local_shula'));
-        $this->assertSame('Shula AI: Check Course Layouts', (new check_layouts())->get_name());
+        $this->assertSame('Shula AI: Check course layouts', (new check_layouts())->get_name());
         $this->assertSame(100, check_layouts::MAX_COURSES_PER_RUN);
 
         $limit = new \ReflectionMethod(check_layouts::class, 'max_courses_per_run');
