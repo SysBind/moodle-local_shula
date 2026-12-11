@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -129,6 +129,69 @@ final class payload_builder_test extends advanced_testcase {
         $result = $method->invoke(null, 'not json');
 
         $this->assertNull($result);
+    }
+
+    /**
+     * A course's language overrides the site language only when it is set.
+     *
+     * @dataProvider course_language_provider
+     * @param string $courselang The course's stored language.
+     * @param string $sitelang The site's default language.
+     * @param string $expected The language sent to Shula.
+     * @return void
+     */
+    public function test_course_language_uses_the_configured_fallbacks(
+        string $courselang,
+        string $sitelang,
+        string $expected
+    ): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $course->lang = $courselang;
+        $CFG->lang = $sitelang;
+
+        $this->assertSame($expected, payload_builder::build_course_item($course)['lang']);
+    }
+
+    /**
+     * Supplies explicit languages and the two forms of an unset course language.
+     *
+     * @return array The course language, site language and expected payload language.
+     */
+    public static function course_language_provider(): array {
+        return [
+            'course override' => ['fr', 'en', 'fr'],
+            'empty course language' => ['', 'es', 'es'],
+            'legacy null string' => ['null', 'es', 'es'],
+            'empty site language' => ['', '', 'en'],
+            'both defaults unset' => ['null', '', 'en'],
+        ];
+    }
+
+    /**
+     * Clearing the configured opt-out tag still protects activities tagged no-shula.
+     *
+     * @return void
+     */
+    public function test_an_empty_opt_out_setting_uses_the_default_tag(): void {
+        $this->resetAfterTest();
+        set_config('shula_opt_out_tag', '', 'local_shula');
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', [
+            'course' => $course->id,
+            'content' => '<p>Private teaching material.</p>',
+        ]);
+        \core_tag_tag::set_item_tags('core', 'course_modules', $page->cmid, \context_module::instance($page->cmid), ['no-shula']);
+
+        $modinfo = get_fast_modinfo($course);
+        $result = payload_builder::build_module_item($modinfo->get_cm($page->cmid));
+
+        $this->assertTrue($result['ai_restricted']);
+        $this->assertSame([], $result['files']);
+        $this->assertSame(0, $result['files_count']);
+        $this->assertSame(0, $result['files_size']);
     }
 
     /**

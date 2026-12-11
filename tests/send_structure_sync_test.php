@@ -85,7 +85,7 @@ final class send_structure_sync_test extends advanced_testcase {
      */
     public function test_the_task_names_itself(): void {
         $this->assertTrue(get_string_manager()->string_exists('task_send_structure_sync', 'local_shula'));
-        $this->assertSame('Shula AI: Send Course Layout', (new send_structure_sync())->get_name());
+        $this->assertSame('Shula AI: Send course layout', (new send_structure_sync())->get_name());
     }
 
     /**
