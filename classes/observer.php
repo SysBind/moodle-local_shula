@@ -93,16 +93,17 @@ class observer {
      * Determines whether a deleted course module was published by Shula.
      *
      * The course_modules row is already gone, so only the event's own
-     * snapshot can tell. An event without one counts as not managed.
+     * snapshot can tell. An event without one, such as one replayed from the
+     * log, falls back to the table, in case the row still exists.
      *
      * @param \core\event\course_module_deleted $event The event object.
-     * @return bool True when the snapshot marks the module as Shula's.
+     * @return bool True when the snapshot, or the row, marks the module as Shula's.
      */
     private static function was_shula_managed_module(\core\event\course_module_deleted $event): bool {
         try {
             $snapshot = $event->get_record_snapshot('course_modules', $event->objectid);
         } catch (\coding_exception $e) {
-            return false;
+            return self::is_shula_managed_module((int)$event->contextinstanceid);
         }
         return is_object($snapshot) && isset($snapshot->idnumber)
             && \local_shula\service\managed_module::is_managed_idnumber($snapshot->idnumber);
