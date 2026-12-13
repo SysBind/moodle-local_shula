@@ -43,6 +43,7 @@ global $CFG;
 require_once($CFG->dirroot . '/course/lib.php');
 require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
 require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+require_once($CFG->dirroot . '/local/shula/backup/moodle2/restore_local_shula_plugin.class.php');
 
 /**
  * Class restore_test
@@ -635,6 +636,26 @@ final class restore_test extends advanced_testcase {
         $this->assertSame([], $this->queued(self::BULK_SYNC));
         $events = array_column($this->queued(self::SEND_WEBHOOK), 'event_type');
         $this->assertContains('file_created', $events);
+    }
+
+    /**
+     * Processing the plugin's module path element is a no-op because the plugin
+     * backs nothing up.
+     *
+     * @return void
+     */
+    public function test_process_local_shula_module_is_a_no_op(): void {
+        global $DB;
+
+        $this->clear_tasks();
+        $plugin = (new \ReflectionClass(\restore_local_shula_plugin::class))->newInstanceWithoutConstructor();
+        $writes = $DB->perf_get_writes();
+
+        $result = $plugin->process_local_shula_module([]);
+
+        $this->assertNull($result);
+        $this->assertSame($writes, $DB->perf_get_writes());
+        $this->assertSame(0, $this->count_plugin_tasks());
     }
 
     /**

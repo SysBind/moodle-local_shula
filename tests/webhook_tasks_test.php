@@ -869,6 +869,66 @@ final class webhook_tasks_test extends advanced_testcase {
     }
 
     /**
+     * Without a webhook secret, each real task delegates through send_payload()
+     * to client::send(), aborts cleanly without network I/O, and remembers nothing.
+     *
+     * @dataProvider task_kind_provider
+     * @param string $kind Which real task carries the payload.
+     * @return void
+     */
+    public function test_real_task_send_payload_aborts_without_webhook_secret(string $kind): void {
+        [$course] = $this->live_course_with_page();
+        unset_config('shula_webhook_secret', 'local_shula');
+        $task = $this->real_task_for($kind, $course);
+
+        $trace = $this->run_task($task);
+
+        $this->assertStringContainsString('Shula Webhook: Configuration missing. Aborting sync.', $trace);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * Builds one real task of a kind, carrying a payload for a live course.
+     *
+     * @param string    $kind   send_webhook, send_section_webhook or bulk_sync.
+     * @param \stdClass $course The course record.
+     * @return \core\task\adhoc_task The real task instance.
+     */
+    private function real_task_for(string $kind, \stdClass $course): \core\task\adhoc_task {
+        global $DB;
+
+        switch ($kind) {
+            case 'send_webhook':
+                $task = new \local_shula\task\send_webhook();
+                $task->set_custom_data([
+                    'event_type' => 'course_sync',
+                    'courseid'   => $course->id,
+                    'cmid'       => null,
+                    'modname'    => null,
+                ]);
+                return $task;
+            case 'send_section_webhook':
+                $task = new \local_shula\task\send_section_webhook();
+                $task->set_custom_data([
+                    'courseid'  => $course->id,
+                    'sectionid' => $DB->get_field(
+                        'course_sections',
+                        'id',
+                        ['course' => $course->id, 'section' => 1],
+                        MUST_EXIST
+                    ),
+                    'action'    => 'section_updated',
+                ]);
+                return $task;
+            case 'bulk_sync':
+                $task = new \local_shula\task\bulk_sync();
+                $task->set_custom_data(['courseid' => $course->id]);
+                return $task;
+        }
+        throw new \coding_exception('Unknown task kind: ' . $kind);
+    }
+
+    /**
      * Builds one recording task of a kind, carrying a payload for a live course.
      *
      * @param string    $kind   send_webhook, send_section_webhook or bulk_sync.

@@ -37,6 +37,7 @@ use local_shula\local\media_link_refused;
  *
  * @group local_shula
  * @covers \local_shula\local\media_link
+ * @covers \local_shula\local\media_link_refused
  */
 final class media_link_test extends advanced_testcase {
     /** @var string The secret the site shares with Shula in these tests. */

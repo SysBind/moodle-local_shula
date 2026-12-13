@@ -404,6 +404,52 @@ final class send_structure_sync_test extends advanced_testcase {
     }
 
     /**
+     * Without a webhook secret, the real task delegates through send_payload()
+     * to client::send(), aborts without network I/O, and leaves no fingerprint.
+     *
+     * @return void
+     */
+    public function test_real_task_send_payload_aborts_without_webhook_secret(): void {
+        $courseid = (int)$this->layout->course->id;
+        $before = $this->registry_row($courseid);
+        unset_config('shula_webhook_secret', 'local_shula');
+
+        $task = new send_structure_sync();
+        $task->set_custom_data(['courseid' => $courseid]);
+
+        $trace = $this->run_task($task);
+
+        $this->assertStringContainsString('Shula Webhook: Configuration missing. Aborting sync.', $trace);
+        $this->assertEquals($before, $this->registry_row($courseid));
+        $this->assert_lock_is_free($courseid);
+    }
+
+    /**
+     * A course deleted after the course lock is acquired is dropped inside
+     * send_snapshot() rather than failing when reading modinfo.
+     *
+     * @return void
+     */
+    public function test_send_snapshot_drops_a_course_deleted_after_locking(): void {
+        global $DB;
+
+        $missing = (int)$DB->get_field_sql('SELECT MAX(id) FROM {course}') + 1000;
+        $task = new send_structure_sync();
+        $method = new \ReflectionMethod(send_structure_sync::class, 'send_snapshot');
+        $method->setAccessible(true);
+
+        ob_start();
+        try {
+            $method->invoke($task, $missing, 'inst-test');
+        } finally {
+            $trace = ob_get_clean();
+        }
+
+        $this->assertSame("Shula: course {$missing} is gone or being deleted. Dropping the task.\n", $trace);
+        $this->assertFalse(course_registry::is_known($missing));
+    }
+
+    /**
      * Builds a recording task for a course.
      *
      * @param int $courseid The course id.
