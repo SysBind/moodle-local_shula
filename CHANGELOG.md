@@ -5,6 +5,14 @@ All notable changes to the `local_shula` plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 Semantic Versioning.
 
+## [2.2.0] - 2026-12-13
+
+### Added
+
+* Moodle serves course videos to the student through a signed, expiring link. Activity access is checked for each
+  request, and expired, changed, missing or replaced videos are refused. Shula reads individual frames through that
+  same link. Ported from the Moodle 4.5 source [PR #8](https://github.com/SysBind/moodle-local_shula/pull/8).
+
 ## [2.1.1] - 2026-12-09
 
 Preparation of the `MOODLE_503_STABLE` branch for the Moodle Marketplace
