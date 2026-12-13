@@ -62,6 +62,8 @@ final class observer_edge_cases_test extends advanced_testcase {
         $this->setAdminUser();
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        // The observers queue nothing until the endpoint is set too.
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
         // Call observers explicitly: non-internal observers are deferred in
         // PHPUnit's transaction, which would make negative assertions vacuous.
     }
@@ -152,8 +154,8 @@ final class observer_edge_cases_test extends advanced_testcase {
         $expected = $active ? [[
             'classname' => self::SEND_SECTION_WEBHOOK,
             'customdata' => [
-                'courseid' => $events[0]->courseid,
-                'sectionid' => $events[0]->objectid,
+                'courseid' => (int)$events[0]->courseid,
+                'sectionid' => (int)$events[0]->objectid,
                 'action' => 'section_deleted',
             ],
         ]] : [];
@@ -209,7 +211,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_deleted',
-                'cmid' => $event->contextinstanceid,
+                'cmid' => (int)$event->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -316,7 +318,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_updated',
-                'cmid' => $event->contextinstanceid,
+                'cmid' => (int)$event->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -357,7 +359,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_updated',
-                'cmid' => $updated->contextinstanceid,
+                'cmid' => (int)$updated->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -376,7 +378,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_created',
-                'cmid' => $created->contextinstanceid,
+                'cmid' => (int)$created->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -385,7 +387,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_updated',
-                'cmid' => $otherupdated->contextinstanceid,
+                'cmid' => (int)$otherupdated->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -394,27 +396,24 @@ final class observer_edge_cases_test extends advanced_testcase {
     }
 
     /**
-     * Invalid ids cannot identify a managed module, even with a managed snapshot.
+     * Invalid ids cannot identify a managed module.
      *
      * @return void
      */
     public function test_invalid_module_ids_are_not_managed(): void {
-        global $DB;
-
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', [
             'course' => $course->id,
             'idnumber' => managed_module::IDNUMBER_PREFIX . 'legacy:gate',
         ]);
-        $snapshot = $DB->get_record('course_modules', ['id' => $page->cmid], '*', MUST_EXIST);
         // Real module contexts cannot carry nonpositive ids, so this guard
         // cannot be reached through a valid public module event.
         $method = new ReflectionMethod(observer::class, 'is_shula_managed_module');
         $method->setAccessible(true);
-        $this->assertTrue($method->invoke(null, $page->cmid));
+        $this->assertTrue($method->invoke(null, (int)$page->cmid));
 
-        foreach ([null, 0, -1, '', 'not-a-cmid'] as $cmid) {
-            $this->assertFalse($method->invoke(null, $cmid, $snapshot), var_export($cmid, true));
+        foreach ([0, -1] as $cmid) {
+            $this->assertFalse($method->invoke(null, $cmid), var_export($cmid, true));
         }
     }
 

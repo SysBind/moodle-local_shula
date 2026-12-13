@@ -149,6 +149,7 @@ final class task_dedupe_test extends advanced_testcase {
         $this->setAdminUser();
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
         $course = $this->getDataGenerator()->create_course();
         $this->getDataGenerator()->create_module('lti', [
             'course'  => $course->id,
@@ -193,10 +194,45 @@ final class task_dedupe_test extends advanced_testcase {
     }
 
     /**
+     * A task that has started covers nothing queued after it.
+     *
+     * @return void
+     */
+    public function test_a_started_task_is_not_pending(): void {
+        global $DB;
+        $id = $this->queue_identical_task(12);
+        $DB->set_field('task_adhoc', 'timestarted', time(), ['id' => $id]);
+
+        $this->assertFalse(task_dedupe::is_pending(self::CLASSNAME, self::CUSTOMDATA));
+    }
+
+    /**
+     * Only an identical task queued after the running one supersedes it.
+     *
+     * @return void
+     */
+    public function test_only_a_newer_identical_task_supersedes(): void {
+        global $DB;
+        $json = json_encode(self::CUSTOMDATA);
+        $first = $this->queue_identical_task(12);
+
+        $this->assertFalse(task_dedupe::newer_is_pending(self::CLASSNAME, $json, $first));
+
+        $DB->set_field('task_adhoc', 'timestarted', time(), ['id' => $first]);
+        $second = $this->queue_identical_task(12);
+        $this->assertTrue(task_dedupe::newer_is_pending(self::CLASSNAME, $json, $first));
+        $this->assertFalse(task_dedupe::newer_is_pending(self::CLASSNAME, $json, $second));
+
+        $other = json_encode(['cmid' => 8] + self::CUSTOMDATA);
+        $this->assertFalse(task_dedupe::newer_is_pending(self::CLASSNAME, $other, $first));
+        $this->assertFalse(task_dedupe::newer_is_pending('\\local_shula\\task\\bulk_sync', $json, $first));
+    }
+
+    /**
      * Queues one task identical to the one the tests ask about.
      *
      * @param int|null $attemptsavailable The remaining attempts to give it.
-     * @return int The queued task's id.
+     * @return int The task's queue id.
      */
     private function queue_identical_task(?int $attemptsavailable): int {
         global $DB;
@@ -205,6 +241,6 @@ final class task_dedupe_test extends advanced_testcase {
         $task->set_custom_data(self::CUSTOMDATA);
         $id = (int)\core\task\manager::queue_adhoc_task($task);
         $DB->set_field('task_adhoc', 'attemptsavailable', $attemptsavailable, ['id' => $id]);
-        return $id;
+        return (int)$id;
     }
 }

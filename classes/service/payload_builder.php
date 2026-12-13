@@ -34,6 +34,24 @@ namespace local_shula\service;
  */
 class payload_builder {
     /**
+     * Builds the course item a deletion notice carries.
+     *
+     * Only what Shula needs to identify the course: no content, which a
+     * course on its way out has no reason to send.
+     *
+     * @param \stdClass $course The Moodle course record.
+     * @return array The course item.
+     */
+    public static function build_deletion_item(\stdClass $course): array {
+        return [
+            'moodle_course_id' => (int)$course->id,
+            'shortname'        => (string)($course->shortname ?? ''),
+            'idnumber'         => (string)($course->idnumber ?? ''),
+            'categoryid'       => (int)($course->category ?? 0),
+        ];
+    }
+
+    /**
      * Builds the top-level MoodleCourseItem schema.
      *
      * @param \stdClass $course The Moodle course record.
