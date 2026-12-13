@@ -146,6 +146,78 @@ final class schema_test extends advanced_testcase {
     }
 
     /**
+     * An upgrade starting from version 0 walks every historical step and ends
+     * with the installed schema, legacy tables/settings/tasks removed.
+     *
+     * @return void
+     */
+    public function test_an_upgrade_from_version_zero_reaches_the_installed_schema(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once(\core_component::get_plugin_directory('local', 'shula') . '/db/upgrade.php');
+
+        $this->resetAfterTest();
+        // The upgrade drops and creates tables, which a transaction cannot wrap
+        // on every supported database.
+        $this->preventResetByRollback();
+
+        $dbman = $DB->get_manager();
+        $coursetable = new \xmldb_table(course_registry::TABLE);
+        $installed = self::layout_columns();
+        $version = get_config('local_shula', 'version');
+
+        try {
+            foreach (['local_shula_pub_binding', 'local_shula_pub_state'] as $legacy) {
+                $legacytable = new \xmldb_table($legacy);
+                if ($dbman->table_exists($legacytable)) {
+                    $dbman->drop_table($legacytable);
+                }
+            }
+            if ($dbman->table_exists($coursetable)) {
+                $dbman->drop_table($coursetable);
+            }
+
+            set_config('drawer_mode', 'open', 'local_shula');
+            set_config('shula_manifest_endpoint', 'https://shula.example.com/manifest', 'local_shula');
+            $DB->insert_record('task_adhoc', (object)[
+                'component'   => 'local_shula',
+                'classname'   => '\\local_shula\\task\\publish_course',
+                'nextruntime' => time(),
+                'timecreated' => time(),
+            ]);
+            set_config('version', 0, 'local_shula');
+
+            $this->assertTrue(xmldb_local_shula_upgrade(0));
+
+            $this->assertFalse($dbman->table_exists(new \xmldb_table('local_shula_pub_state')));
+            $this->assertFalse($dbman->table_exists(new \xmldb_table('local_shula_pub_binding')));
+            $this->assertTrue($dbman->table_exists($coursetable));
+            $this->assertEquals($installed, self::layout_columns());
+            $schemaerrors = $dbman->check_database_schema($dbman->get_install_xml_schema());
+            $this->assertArrayNotHasKey(course_registry::TABLE, $schemaerrors);
+            $this->assertFalse(get_config('local_shula', 'drawer_mode'));
+            $this->assertFalse(get_config('local_shula', 'shula_manifest_endpoint'));
+            $this->assertFalse($DB->record_exists('task_adhoc', ['classname' => '\\local_shula\\task\\publish_course']));
+            $this->assertEquals(self::VERSION_WITH_COLUMNS, get_config('local_shula', 'version'));
+        } finally {
+            foreach (['local_shula_pub_binding', 'local_shula_pub_state'] as $legacy) {
+                $legacytable = new \xmldb_table($legacy);
+                if ($dbman->table_exists($legacytable)) {
+                    $dbman->drop_table($legacytable);
+                }
+            }
+            if (!$dbman->table_exists($coursetable)) {
+                $dbman->install_one_table_from_xmldb_file(
+                    \core_component::get_plugin_directory('local', 'shula') . '/db/install.xml',
+                    course_registry::TABLE
+                );
+            }
+            set_config('version', $version, 'local_shula');
+            unset_config('upgraderunning');
+        }
+    }
+
+    /**
      * A course is remembered as one the check has not examined and Shula has
      * accepted no snapshot for.
      *

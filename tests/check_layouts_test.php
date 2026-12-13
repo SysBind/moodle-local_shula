@@ -501,6 +501,34 @@ final class check_layouts_test extends advanced_testcase {
     }
 
     /**
+     * When listing moved courses fails, the check traces the error and stops
+     * without queuing snapshots or advancing any course's layout revision.
+     *
+     * @return void
+     */
+    public function test_a_failure_listing_moved_courses_is_traced_and_stops_the_run(): void {
+        $check = new class extends check_layouts {
+            /**
+             * Fails before moved courses can be read.
+             *
+             * @return int Never returns.
+             */
+            protected function max_courses_per_run(): int {
+                throw new \RuntimeException('simulated listing failure');
+            }
+        };
+
+        $trace = $this->run_check($check);
+
+        $this->assertSame(
+            "Shula: the layout check could not list the courses to examine: simulated listing failure\n",
+            $trace
+        );
+        $this->assertSame([], $this->queued_senders());
+        $this->assertSame(0, (int)$this->registry_row()->layoutrevision);
+    }
+
+    /**
      * Lists the activity ids a snapshot holds under one section.
      *
      * @param array $payload   The snapshot.
