@@ -359,7 +359,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_updated',
-                'cmid' => $updated->contextinstanceid,
+                'cmid' => (int)$updated->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -378,7 +378,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_created',
-                'cmid' => $created->contextinstanceid,
+                'cmid' => (int)$created->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -387,7 +387,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_updated',
-                'cmid' => $otherupdated->contextinstanceid,
+                'cmid' => (int)$otherupdated->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
