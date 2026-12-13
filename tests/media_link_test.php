@@ -34,10 +34,9 @@ use local_shula\local\media_link_refused;
  *
  * Checks which signed links are accepted, and that the signed string matches
  * the one Shula builds.
- *
- * @group local_shula
- * @covers \local_shula\local\media_link
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\local\media_link::class)]
+#[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class media_link_test extends advanced_testcase {
     /** @var string The secret the site shares with Shula in these tests. */
     private const SECRET = 'test_secret';
