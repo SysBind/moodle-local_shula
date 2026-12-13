@@ -26,7 +26,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -41,6 +41,7 @@ use local_shula\service\managed_module;
  *
  * @group local_shula
  * @covers \local_shula\observer
+ * @covers \local_shula\service\managed_module
  * @covers \local_shula\service\payload_builder
  */
 final class managed_module_test extends advanced_testcase {

@@ -46,6 +46,16 @@ final class schema_test extends advanced_testcase {
     private const LAYOUT_COLUMNS = ['layoutrevision', 'layoutfingerprint'];
 
     /**
+     * Loads the upgrade entry point before PHPUnit resolves coverage annotations.
+     *
+     * @return void
+     */
+    public static function setUpBeforeClass(): void {
+        parent::setUpBeforeClass();
+        require_once(__DIR__ . '/../db/upgrade.php');
+    }
+
+    /**
      * A new site's table has both layout columns.
      *
      * The revision is a whole number like the table's other one, required and

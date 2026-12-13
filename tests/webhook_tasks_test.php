@@ -23,7 +23,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -89,6 +89,29 @@ final class webhook_tasks_test extends advanced_testcase {
         foreach ($tasks as $class => $stringid) {
             $this->assertTrue(get_string_manager()->string_exists($stringid, 'local_shula'), $stringid);
             $this->assertSame(get_string($stringid, 'local_shula'), (new $class())->get_name(), $class);
+        }
+    }
+
+    /**
+     * Without an institution id, no task sends or remembers a course.
+     *
+     * @dataProvider task_kind_provider
+     * @param string $kind Which task carries the payload.
+     * @return void
+     */
+    public function test_a_missing_institution_id_stops_delivery(string $kind): void {
+        [$course] = $this->live_course_with_page();
+        $task = $this->task_for($kind, $course);
+        unset_config('shula_institution_id', 'local_shula');
+
+        $trace = $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+        if ($kind === 'send_section_webhook') {
+            $this->assertSame("Shula: Plugin not configured. Aborting section webhook task.\n", $trace);
+        } else {
+            $this->assertSame('', $trace);
         }
     }
 
@@ -214,14 +237,16 @@ final class webhook_tasks_test extends advanced_testcase {
     /**
      * A module event for a live course is sent once, exactly as before.
      *
+     * @dataProvider module_event_provider
+     * @param string $eventtype The module event the task carries.
      * @return void
      */
-    public function test_send_webhook_sends_a_module_event_for_a_live_course(): void {
+    public function test_send_webhook_sends_a_module_event_for_a_live_course(string $eventtype): void {
         [$course, $cmid] = $this->live_course_with_page();
 
         $task = new recording_send_webhook();
         $task->set_custom_data([
-            'event_type' => 'file_updated',
+            'event_type' => $eventtype,
             'courseid'   => $course->id,
             'cmid'       => $cmid,
             'modname'    => 'page',
@@ -231,7 +256,7 @@ final class webhook_tasks_test extends advanced_testcase {
         $modinfo = get_fast_modinfo($course);
         $cm = $modinfo->get_cm($cmid);
         $this->assertSame([[
-            'event_type'     => 'file_updated',
+            'event_type'     => $eventtype,
             'institution_id' => self::INSTITUTION,
             'course'         => payload_builder::build_course_item($course),
             'section'        => payload_builder::build_section_item(
@@ -241,6 +266,45 @@ final class webhook_tasks_test extends advanced_testcase {
             ),
             'module'         => payload_builder::build_module_item($cm),
         ]], $task->sent);
+    }
+
+    /**
+     * A queued creation or update cannot send a module that has since been deleted.
+     *
+     * @dataProvider module_event_provider
+     * @param string $eventtype The module event the task carries.
+     * @return void
+     */
+    public function test_send_webhook_drops_an_event_for_a_deleted_module(string $eventtype): void {
+        global $DB;
+        [$course, $cmid] = $this->live_course_with_page();
+        $task = new recording_send_webhook();
+        $task->set_custom_data([
+            'event_type' => $eventtype,
+            'courseid'   => $course->id,
+            'cmid'       => $cmid,
+            'modname'    => 'page',
+        ]);
+        course_delete_module($cmid);
+        $this->assertFalse($DB->record_exists('course_modules', ['id' => $cmid]));
+
+        $trace = $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+        $this->assertStringContainsString("Shula: cmid {$cmid} not found in modinfo, skipping.", $trace);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * The module events that require a live module.
+     *
+     * @return array Event type by case name.
+     */
+    public static function module_event_provider(): array {
+        return [
+            'created' => ['file_created'],
+            'updated' => ['file_updated'],
+        ];
     }
 
     /**
@@ -304,11 +368,13 @@ final class webhook_tasks_test extends advanced_testcase {
     }
 
     /**
-     * A section update for a live course is sent once, exactly as before.
+     * A section creation or update for a live course is sent once.
      *
+     * @dataProvider section_write_action_provider
+     * @param string $action The section action the task carries.
      * @return void
      */
-    public function test_send_section_webhook_sends_an_update_for_a_live_course(): void {
+    public function test_send_section_webhook_sends_an_event_for_a_live_course(string $action): void {
         global $DB;
         [$course] = $this->live_course_with_page();
         $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 1], '*', MUST_EXIST);
@@ -317,17 +383,56 @@ final class webhook_tasks_test extends advanced_testcase {
         $task->set_custom_data([
             'courseid'  => $course->id,
             'sectionid' => $section->id,
-            'action'    => 'section_updated',
+            'action'    => $action,
         ]);
         $this->run_task($task);
 
         $modinfo = get_fast_modinfo($course);
         $this->assertSame([[
-            'event_type'     => 'section_updated',
+            'event_type'     => $action,
             'institution_id' => self::INSTITUTION,
             'course'         => payload_builder::build_course_item($course),
             'section'        => payload_builder::build_section_item($modinfo->get_section_info(1), $modinfo, true),
         ]], $task->sent);
+    }
+
+    /**
+     * A queued creation or update cannot send a section that has since been deleted.
+     *
+     * @dataProvider section_write_action_provider
+     * @param string $action The section action the task carries.
+     * @return void
+     */
+    public function test_send_section_webhook_drops_an_event_for_a_deleted_section(string $action): void {
+        global $DB;
+        [$course] = $this->live_course_with_page();
+        $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 1], '*', MUST_EXIST);
+        $task = new recording_send_section_webhook();
+        $task->set_custom_data([
+            'courseid'  => $course->id,
+            'sectionid' => $section->id,
+            'action'    => $action,
+        ]);
+        $this->assertTrue(course_delete_section($course, $section, true));
+        $this->assertFalse($DB->record_exists('course_sections', ['id' => $section->id]));
+
+        $trace = $this->run_task($task);
+
+        $this->assertSame([], $task->sent);
+        $this->assertStringContainsString('Shula: Section not found in DB, skipping.', $trace);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * The section actions that require a live section.
+     *
+     * @return array Action by case name.
+     */
+    public static function section_write_action_provider(): array {
+        return [
+            'created' => ['section_created'],
+            'updated' => ['section_updated'],
+        ];
     }
 
     /**
@@ -366,6 +471,7 @@ final class webhook_tasks_test extends advanced_testcase {
 
         $this->assertCount(1, $task->sent);
         $this->assertStringContainsString('Bad request payload (HTTP 404). Dropping task', $trace);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
     }
 
     /**
@@ -388,6 +494,9 @@ final class webhook_tasks_test extends advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame($task->refusal, $e);
         }
+
+        $this->assertCount(1, $task->sent);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
     }
 
     /**
@@ -397,8 +506,12 @@ final class webhook_tasks_test extends advanced_testcase {
      */
     public static function retryable_refusal_provider(): array {
         return [
-            'server error' => ['webhook_failed', 503],
-            'no response'  => ['webhook_transport_failed', 'Connection reset by peer'],
+            'below client errors'                => ['webhook_failed', 399],
+            'server error boundary'              => ['webhook_failed', 500],
+            'server error'                       => ['webhook_failed', 503],
+            'non-numeric status'                 => ['webhook_failed', '404 not found'],
+            'no response'                        => ['webhook_transport_failed', 'Connection reset by peer'],
+            'different error with client status' => ['webhook_transport_failed', 404],
         ];
     }
 
@@ -568,19 +681,89 @@ final class webhook_tasks_test extends advanced_testcase {
     /**
      * A payload Shula refuses remembers nothing.
      *
-     * @dataProvider task_kind_provider
-     * @param string $kind Which task delivers the payload.
+     * A refused first bulk chunk also stops all remaining chunks.
+     *
+     * @dataProvider client_refusal_provider
+     * @param string     $kind   Which task delivers the payload.
+     * @param string|int $status The HTTP status Shula returns.
      * @return void
      */
-    public function test_a_refused_payload_does_not_remember_the_course(string $kind): void {
-        [$course] = $this->live_course_with_page();
+    public function test_a_refused_payload_does_not_remember_the_course(string $kind, $status): void {
+        [$course] = $this->live_course_with_page($kind === 'bulk_sync' ? 6 : 2);
         $task = $this->task_for($kind, $course);
-        $task->refusal = new \moodle_exception('webhook_failed', 'local_shula', '', 400);
+        $task->refusal = new \moodle_exception('webhook_failed', 'local_shula', '', $status);
 
-        $this->run_task($task);
+        $trace = $this->run_task($task);
 
         $this->assertCount(1, $task->sent);
         $this->assertFalse(course_registry::is_known((int)$course->id));
+        $expected = "Shula: Bad request payload (HTTP {$status})";
+        if ($kind === 'bulk_sync') {
+            $expected .= ' on chunk 1';
+            $this->assertSame(1, $task->sent[0]['chunk_index']);
+            $this->assertSame(2, $task->sent[0]['total_chunks']);
+            $this->assertStringNotContainsString('Bulk sync completed', $trace);
+        }
+        $this->assertStringContainsString($expected . '. Dropping task to prevent queue stall.', $trace);
+    }
+
+    /**
+     * Numeric 4xx responses are permanent failures for every task.
+     *
+     * @return array Task kind and HTTP status by case name.
+     */
+    public static function client_refusal_provider(): array {
+        $cases = [];
+        foreach (self::task_kind_provider() as $name => [$kind]) {
+            foreach ([400, '404', 499] as $status) {
+                $cases[$name . ' HTTP ' . $status] = [$kind, $status];
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * Failures outside the permanent 4xx case escape unchanged for Moodle to retry.
+     *
+     * @dataProvider task_retryable_refusal_provider
+     * @param string     $kind      Which task delivers the payload.
+     * @param string     $errorcode The client's error code.
+     * @param string|int $a         What the client puts in the exception's $a.
+     * @return void
+     */
+    public function test_a_retryable_failure_is_rethrown(string $kind, string $errorcode, $a): void {
+        [$course] = $this->live_course_with_page($kind === 'bulk_sync' ? 6 : 2);
+        $task = $this->task_for($kind, $course);
+        $task->refusal = new \moodle_exception($errorcode, 'local_shula', '', $a);
+
+        try {
+            $this->run_task($task);
+            $this->fail('Expected the failure to be re-thrown.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame($task->refusal, $e);
+        }
+
+        $this->assertCount(1, $task->sent);
+        $this->assertFalse(course_registry::is_known((int)$course->id));
+        if ($kind === 'bulk_sync') {
+            $this->assertSame(1, $task->sent[0]['chunk_index']);
+            $this->assertSame(2, $task->sent[0]['total_chunks']);
+        }
+    }
+
+    /**
+     * Every delivery task must preserve every retryable refusal.
+     *
+     * @return array Task kind, error code and $a by case name.
+     */
+    public static function task_retryable_refusal_provider(): array {
+        $cases = [];
+        foreach (self::task_kind_provider() as $name => [$kind]) {
+            foreach (self::retryable_refusal_provider() as $failure => [$errorcode, $a]) {
+                $cases[$name . ': ' . $failure] = [$kind, $errorcode, $a];
+            }
+        }
+        return $cases;
     }
 
     /**

@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -160,6 +160,35 @@ final class client_test extends advanced_testcase {
 
         $this->assertInstanceOf(\moodle_exception::class, $result);
         $this->assertSame('webhook_transport_failed', $result->errorcode);
+    }
+
+    /**
+     * Normal logging names the event and destination, but never its payload.
+     *
+     * @return void
+     */
+    public function test_normal_logging_does_not_include_payload_content(): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+        $this->configure_webhook();
+        $CFG->debug = DEBUG_NONE;
+
+        ob_start();
+        try {
+            $result = \local_shula\service\client::send([
+                'event_type' => 'test',
+                'content' => 'Private teaching material.',
+            ], $this->stub_curl(200));
+        } finally {
+            $trace = ob_get_clean();
+        }
+
+        $this->assertTrue($result);
+        $this->assertSame(
+            "Shula Webhook: Dispatching 'test' event to Shula at https://shula.invalid/api/v1/webhook/moodle/...\n",
+            $trace
+        );
     }
 
     /**
