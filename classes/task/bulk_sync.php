@@ -136,11 +136,11 @@ class bulk_sync extends \core\task\adhoc_task {
                 ];
 
                 $outcome = $this->deliver($payload, 'bulk_sync');
-                if ($outcome === self::DROPPED || $outcome === self::DEFERRED) {
+                if ($outcome === delivery_outcome::DROPPED || $outcome === delivery_outcome::DEFERRED) {
                     // A retry sends every chunk again, from the first.
                     return;
                 }
-                $delivered = $delivered || $outcome === self::DELIVERED;
+                $delivered = $delivered || $outcome === delivery_outcome::DELIVERED;
             }
         } finally {
             if ($delivered) {

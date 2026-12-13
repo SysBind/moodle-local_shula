@@ -130,7 +130,7 @@ class send_section_webhook extends \core\task\adhoc_task {
 
         // Shula now holds data for this course, so deleting the course later
         // must reach Shula.
-        if ($this->deliver($payload, $action) === self::DELIVERED) {
+        if ($this->deliver($payload, $action) === delivery_outcome::DELIVERED) {
             $this->remember_live_course($courseid);
         }
     }

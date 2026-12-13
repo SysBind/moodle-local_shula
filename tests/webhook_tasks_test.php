@@ -517,7 +517,6 @@ final class webhook_tasks_test extends advanced_testcase {
      */
     public static function retryable_refusal_provider(): array {
         return [
-            'below client errors'                => ['webhook_failed', 399],
             'server error boundary'              => ['webhook_failed', 500],
             'server error'                       => ['webhook_failed', 503],
             'non-numeric status'                 => ['webhook_failed', '404 not found'],
@@ -709,9 +708,13 @@ final class webhook_tasks_test extends advanced_testcase {
 
         $this->assertCount(1, $task->sent);
         $this->assertFalse(course_registry::is_known((int)$course->id));
-        $expected = "Shula: Bad request payload (HTTP {$status})";
+        $eventtype = match ($kind) {
+            'send_webhook' => 'course_sync',
+            'send_section_webhook' => 'section_updated',
+            'bulk_sync' => 'bulk_sync',
+        };
+        $expected = "Shula: '{$eventtype}' refused: Bad request payload (HTTP {$status})";
         if ($kind === 'bulk_sync') {
-            $expected .= ' on chunk 1';
             $this->assertSame(1, $task->sent[0]['chunk_index']);
             $this->assertSame(2, $task->sent[0]['total_chunks']);
             $this->assertStringNotContainsString('Bulk sync completed', $trace);

@@ -33,26 +33,36 @@ use local_shula\service\webhook_failed_exception;
  * A task that uses this trait extends \core\task\adhoc_task.
  */
 trait delivery {
-    /** Shula accepted the payload. */
-    protected const DELIVERED = 1;
+    /**
+     * Seconds to wait for another task working on the same course.
+     *
+     * Methods rather than constants: a trait may only declare constants from
+     * PHP 8.2, and Moodle 4.5 supports PHP 8.1. The outcomes of deliver() are
+     * in delivery_outcome for the same reason.
+     *
+     * @return int The timeout.
+     */
+    protected function lock_timeout(): int {
+        return 10;
+    }
 
-    /** The plugin is not configured to send; nothing was contacted. */
-    protected const UNSENT = 2;
+    /**
+     * Seconds before a task that found its course busy runs again.
+     *
+     * @return int The delay.
+     */
+    protected function busy_retry_delay(): int {
+        return 60;
+    }
 
-    /** Shula refused the payload for good; the task is dropped. */
-    protected const DROPPED = 3;
-
-    /** Shula asked for a later retry; the task is deferred. */
-    protected const DEFERRED = 4;
-
-    /** Seconds to wait for another task working on the same course. */
-    protected const LOCK_TIMEOUT = 10;
-
-    /** Seconds before a task that found its course busy runs again. */
-    protected const BUSY_RETRY_DELAY = 60;
-
-    /** The longest Retry-After delay honoured, in seconds. */
-    protected const MAX_RETRY_AFTER = 3600;
+    /**
+     * The longest Retry-After delay honoured, in seconds.
+     *
+     * @return int The cap.
+     */
+    protected function max_retry_after(): int {
+        return 3600;
+    }
 
     /**
      * Reports whether an identical task queued after this one is still pending.
@@ -90,10 +100,10 @@ trait delivery {
      */
     protected function with_course_lock(int $courseid, callable $work): void {
         $factory = \core\lock\lock_config::get_lock_factory('local_shula');
-        $lock = $factory->get_lock('course_' . $courseid, static::LOCK_TIMEOUT);
+        $lock = $factory->get_lock('course_' . $courseid, $this->lock_timeout());
         if (!$lock) {
             mtrace("Shula: another task is sending course {$courseid}. The task will be retried later.");
-            $this->defer(self::BUSY_RETRY_DELAY);
+            $this->defer($this->busy_retry_delay());
             return;
         }
         try {
@@ -148,12 +158,12 @@ trait delivery {
      *
      * @param array  $payload   The payload.
      * @param string $eventtype The event type, for the trace.
-     * @return int One of the delivery outcomes.
+     * @return int One of the delivery_outcome constants.
      * @throws \moodle_exception For a failure Moodle should retry.
      */
     protected function deliver(array $payload, string $eventtype): int {
         try {
-            return $this->send_payload($payload) ? self::DELIVERED : self::UNSENT;
+            return $this->send_payload($payload) ? delivery_outcome::DELIVERED : delivery_outcome::UNSENT;
         } catch (\moodle_exception $e) {
             if ($e->errorcode !== 'webhook_failed' || !is_numeric($e->a)) {
                 throw $e;
@@ -162,20 +172,20 @@ trait delivery {
             if ($status === 408 || $status === 429) {
                 $retryafter = $e instanceof webhook_failed_exception ? $e->retryafter : null;
                 if ($retryafter !== null) {
-                    $retryafter = max(1, min(self::MAX_RETRY_AFTER, $retryafter));
+                    $retryafter = max(1, min($this->max_retry_after(), $retryafter));
                 }
                 $this->defer($retryafter);
                 mtrace("Shula: '{$eventtype}' deferred (HTTP {$status}). The task will be retried later.");
-                return self::DEFERRED;
+                return delivery_outcome::DEFERRED;
             }
             if ($status >= 300 && $status < 400) {
                 mtrace("Shula: '{$eventtype}' redirected (HTTP {$status}), which is not followed. Dropping the task.");
-                return self::DROPPED;
+                return delivery_outcome::DROPPED;
             }
             if ($status >= 400 && $status < 500) {
                 mtrace("Shula: '{$eventtype}' refused: Bad request payload (HTTP {$status}). "
                     . 'Dropping task to prevent queue stall.');
-                return self::DROPPED;
+                return delivery_outcome::DROPPED;
             }
             throw $e;
         }

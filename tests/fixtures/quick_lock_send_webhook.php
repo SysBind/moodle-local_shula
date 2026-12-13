@@ -30,6 +30,12 @@ namespace local_shula\tests\fixtures;
  * does not wait the real timeout out.
  */
 class quick_lock_send_webhook extends recording_send_webhook {
-    /** Seconds to wait for another task working on the same course. */
-    protected const LOCK_TIMEOUT = 0;
+    /**
+     * Seconds to wait for another task working on the same course.
+     *
+     * @return int The timeout.
+     */
+    protected function lock_timeout(): int {
+        return 0;
+    }
 }

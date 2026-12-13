@@ -164,7 +164,7 @@ class send_webhook extends \core\task\adhoc_task {
 
         // Shula now holds data for this course, so deleting the course later
         // must reach Shula. Not for the end of Shula in a course.
-        if ($this->deliver($payload, $eventtype) === self::DELIVERED && $eventtype !== 'lti_tool_deleted') {
+        if ($this->deliver($payload, $eventtype) === delivery_outcome::DELIVERED && $eventtype !== 'lti_tool_deleted') {
             $this->remember_live_course($courseid);
         }
     }

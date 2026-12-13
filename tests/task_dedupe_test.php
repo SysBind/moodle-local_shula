@@ -149,6 +149,7 @@ final class task_dedupe_test extends advanced_testcase {
         $this->setAdminUser();
         set_config('shula_institution_id', 'inst-uuid', 'local_shula');
         set_config('shula_lti_identifier', 'shula-ai.com', 'local_shula');
+        set_config('shula_webhook_endpoint', 'https://shula.invalid/api/v1/webhook/moodle/', 'local_shula');
         $course = $this->getDataGenerator()->create_course();
         $this->getDataGenerator()->create_module('lti', [
             'course'  => $course->id,

@@ -154,8 +154,8 @@ final class observer_edge_cases_test extends advanced_testcase {
         $expected = $active ? [[
             'classname' => self::SEND_SECTION_WEBHOOK,
             'customdata' => [
-                'courseid' => $events[0]->courseid,
-                'sectionid' => $events[0]->objectid,
+                'courseid' => (int)$events[0]->courseid,
+                'sectionid' => (int)$events[0]->objectid,
                 'action' => 'section_deleted',
             ],
         ]] : [];
@@ -211,7 +211,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_deleted',
-                'cmid' => $event->contextinstanceid,
+                'cmid' => (int)$event->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
@@ -318,7 +318,7 @@ final class observer_edge_cases_test extends advanced_testcase {
             'classname' => self::SEND_WEBHOOK,
             'customdata' => [
                 'event_type' => 'file_updated',
-                'cmid' => $event->contextinstanceid,
+                'cmid' => (int)$event->contextinstanceid,
                 'courseid' => (int)$course->id,
                 'modname' => 'page',
             ],
