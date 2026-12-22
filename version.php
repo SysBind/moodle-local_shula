@@ -29,4 +29,4 @@ $plugin->requires  = 2026100500; // Moodle 5.3.
 $plugin->supported = [503, 503];
 $plugin->component = 'local_shula';
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '2.1.1';
+$plugin->release   = '5.3.0';
