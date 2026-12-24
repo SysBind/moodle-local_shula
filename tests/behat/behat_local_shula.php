@@ -84,13 +84,24 @@ class behat_local_shula extends behat_base {
     }
 
     /**
+     * Excludes one activity from Shula AI.
+     *
+     * @Given /^the activity "(?P<idnumber>(?:[^"]|\\")*)" is excluded from Shula AI$/
+     * @param string $idnumber The activity idnumber.
+     * @return void
+     */
+    public function the_activity_is_excluded_from_shula_ai(string $idnumber): void {
+        category_state::set_cm_excluded($this->cm_id($idnumber), true);
+    }
+
+    /**
      * Runs the queued tasks, after dropping the settings the test runner holds
      * in memory, so settings saved through the browser count.
      *
      * The test runner is one long process: Moodle keeps the settings it has
      * read in memory, so a change saved by a page would otherwise go unseen.
      *
-     * @Given /^the queued Shula messages are sent$/
+     * @When /^the queued Shula messages are sent$/
      * @return void
      */
     public function the_queued_shula_messages_are_sent(): void {
@@ -131,6 +142,17 @@ class behat_local_shula extends behat_base {
     }
 
     /**
+     * Opens the new-course creation form for a category.
+     *
+     * @When /^I open the new course page of category "(?P<idnumber>(?:[^"]|\\")*)"$/
+     * @param string $idnumber The category idnumber.
+     * @return void
+     */
+    public function i_open_the_new_course_page_of_category(string $idnumber): void {
+        $this->execute('behat_general::i_visit', ['/course/edit.php?category=' . $this->category_id($idnumber)]);
+    }
+
+    /**
      * Opens a category's Shula AI page, or its reset confirmation without a
      * session key, directly, and checks the page refuses it with the message.
      *
@@ -145,17 +167,49 @@ class behat_local_shula extends behat_base {
      */
     public function the_shula_ai_page_of_category_refuses_me_with(string $idnumber, string $confirm, string $message): void {
         $params = ['id' => $this->category_id($idnumber)] + ($confirm ? ['confirm' => 1] : []);
-        $session = $this->getSession();
-        $session->visit($this->locate_path((new moodle_url('/local/shula/category.php', $params))->out_as_local_url(false)));
-        $text = $session->getPage()->getText();
-        $session->visit($this->locate_path('/'));
-        if (strpos($text, $message) === false) {
-            throw new ExpectationException("The Shula AI page was not refused with '{$message}'.", $session);
-        }
+        $this->assert_url_refuses_with(
+            new moodle_url('/local/shula/category.php', $params),
+            $message,
+            'The Shula AI page'
+        );
     }
 
     /**
-     * Checks the last state the stub received for a course.
+     * Opens a course's editing page directly and checks Moodle refuses it with the message.
+     *
+     * @Then /^the course editing page of "(?P<shortname>[^"]*)" refuses me with "(?P<message>[^"]*)"$/
+     * @param string $shortname The course short name.
+     * @param string $message   Text the refusal shows.
+     * @return void
+     * @throws ExpectationException When the page opens.
+     */
+    public function the_course_editing_page_of_refuses_me_with(string $shortname, string $message): void {
+        $this->assert_url_refuses_with(
+            new moodle_url('/course/edit.php', ['id' => $this->course_id($shortname)]),
+            $message,
+            'The course editing page'
+        );
+    }
+
+    /**
+     * Opens an activity's editing page directly and checks Moodle refuses it with the message.
+     *
+     * @Then /^the activity editing page of "(?P<idnumber>[^"]*)" refuses me with "(?P<message>[^"]*)"$/
+     * @param string $idnumber The activity idnumber.
+     * @param string $message  Text the refusal shows.
+     * @return void
+     * @throws ExpectationException When the page opens.
+     */
+    public function the_activity_editing_page_of_refuses_me_with(string $idnumber, string $message): void {
+        $this->assert_url_refuses_with(
+            new moodle_url('/course/modedit.php', ['update' => $this->cm_id($idnumber)]),
+            $message,
+            'The activity editing page'
+        );
+    }
+
+    /**
+     * Checks the effective state the stub holds for a course.
      *
      * @Then /^the Shula backend stub should hold "(?P<state>enabled|disabled)" for the course "(?P<shortname>(?:[^"]|\\")*)"$/
      * @param string $state     enabled or disabled.
@@ -167,6 +221,78 @@ class behat_local_shula extends behat_base {
         $held = (new backend_stub_store())->state($this->course_id($shortname));
         if ($held !== $state) {
             throw new ExpectationException("The stub holds '" . ($held ?? 'nothing') . "' for {$shortname}.", $this->getSession());
+        }
+    }
+
+    /**
+     * Checks that the stub recorded an activity as excluded and holds no content for it.
+     *
+     * @Then /^the Shula backend stub should have excluded activity "(?P<idnumber>[^"]*)" in course "(?P<shortname>[^"]*)"$/
+     * @param string $idnumber  The activity idnumber.
+     * @param string $shortname The course short name.
+     * @return void
+     * @throws ExpectationException When the activity is available or was not reported excluded.
+     */
+    public function the_shula_backend_stub_should_have_excluded_the_activity_in_course(
+        string $idnumber,
+        string $shortname
+    ): void {
+        $courseid = $this->course_id($shortname);
+        $cmid = $this->cm_id($idnumber);
+        $store = new backend_stub_store();
+        $available = $store->available_activities($courseid);
+        if (array_key_exists($cmid, $available)) {
+            throw new ExpectationException(
+                "The stub holds content for excluded activity {$idnumber} (cmid {$cmid}) in {$shortname}.",
+                $this->getSession()
+            );
+        }
+        if (!in_array($cmid, $store->excluded_cmids($courseid), true)) {
+            throw new ExpectationException(
+                "The stub did not receive an excluded stub for activity {$idnumber} (cmid {$cmid}) in {$shortname}.",
+                $this->getSession()
+            );
+        }
+    }
+
+    /**
+     * Checks that the stub holds content for an included activity in a course.
+     *
+     * @Then /^the Shula backend stub should hold activity "(?P<idnumber>[^"]*)" in course "(?P<shortname>[^"]*)"$/
+     * @param string $idnumber  The activity idnumber.
+     * @param string $shortname The course short name.
+     * @return void
+     * @throws ExpectationException When the activity is absent from the stub.
+     */
+    public function the_shula_backend_stub_should_hold_the_activity_in_course(string $idnumber, string $shortname): void {
+        $courseid = $this->course_id($shortname);
+        $cmid = $this->cm_id($idnumber);
+        $available = (new backend_stub_store())->available_activities($courseid);
+        if (!array_key_exists($cmid, $available)) {
+            throw new ExpectationException(
+                "The stub does not hold activity {$idnumber} (cmid {$cmid}) in {$shortname}.",
+                $this->getSession()
+            );
+        }
+    }
+
+    /**
+     * Visits a URL directly, asserts that it displays the expected refusal message,
+     * and leaves the error page immediately so subsequent steps are not blocked.
+     *
+     * @param moodle_url $url     The URL to visit.
+     * @param string     $message Text the refusal shows.
+     * @param string     $label   Human-readable page label for error output.
+     * @return void
+     * @throws ExpectationException When the page was not refused with the message.
+     */
+    private function assert_url_refuses_with(moodle_url $url, string $message, string $label): void {
+        $session = $this->getSession();
+        $session->visit($this->locate_path($url->out_as_local_url(false)));
+        $text = $session->getPage()->getText();
+        $session->visit($this->locate_path('/'));
+        if (strpos($text, $message) === false) {
+            throw new ExpectationException("{$label} was not refused with '{$message}'.", $session);
         }
     }
 
@@ -190,5 +316,16 @@ class behat_local_shula extends behat_base {
     private function course_id(string $shortname): int {
         global $DB;
         return (int)$DB->get_field('course', 'id', ['shortname' => $shortname], MUST_EXIST);
+    }
+
+    /**
+     * Returns a course module's id.
+     *
+     * @param string $idnumber The activity idnumber.
+     * @return int The cmid.
+     */
+    private function cm_id(string $idnumber): int {
+        global $DB;
+        return (int)$DB->get_field('course_modules', 'id', ['idnumber' => $idnumber], MUST_EXIST);
     }
 }

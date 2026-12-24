@@ -65,3 +65,14 @@ Feature: Exclude one activity from Shula AI
     Then I should not see "Exclude this activity from Shula AI"
     And I am on the "PAGE3" "Activity editing" page
     And I should not see "Exclude this activity from Shula AI"
+
+  Scenario: A user who cannot manage activities cannot access the Shula AI activity setting
+    Given the following "users" exist:
+      | username | firstname | lastname |
+      | teacher2 | Teacher   | Two      |
+    And the following "course enrolments" exist:
+      | user     | course | role    |
+      | teacher2 | C1     | teacher |
+    When I am on the "PAGE1" "Activity" page logged in as "teacher2"
+    Then I should not see "Exclude this activity from Shula AI"
+    And the activity editing page of "PAGE1" refuses me with "Sorry, but you do not currently have permissions to do that (Manage activities)"

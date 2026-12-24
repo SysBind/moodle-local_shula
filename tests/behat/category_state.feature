@@ -82,8 +82,11 @@ Feature: Turn Shula AI on and off for a course category
     And I open the Shula AI page of category "TOP"
     And I set the field "Enabled for this category and everything below it" to "1"
     And I press "Save changes"
+    And I set the field "Inherit from the parent category" to "1"
+    And I press "Save changes"
     When I log in as "admin"
     And I navigate to "Reports > Logs" in site administration
     And I press "Get these logs"
     Then I should see "Shula AI category enabled"
+    And I should see "Shula AI category set to inherit"
     And I should see "Shula AI category settings viewed"

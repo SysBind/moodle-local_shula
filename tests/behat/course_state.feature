@@ -40,10 +40,30 @@ Feature: Turn Shula AI off for one course
     And I navigate to "Reports > Logs" in site administration
     And I press "Get these logs"
     And I should see "Shula AI course setting updated"
+    And I should see "Shula AI course setting viewed"
     And I should see "Shula AI disabled for a course"
+    And I should see "Shula AI course-level disable removed"
 
   Scenario: Under a disabled category the setting is read-only and says why
     When I am on the "C2" "Course editing" page logged in as "teacher1"
     And I expand all fieldsets
     Then I should see "Shula AI is turned off for the category this course is in. Contact your administrator."
     And the "Turn off Shula AI for this course" "field" should be disabled
+
+  Scenario: A user without course update permission does not see the Shula AI course setting
+    Given the following "users" exist:
+      | username | firstname | lastname |
+      | creator1 | Course    | Creator  |
+      | teacher2 | Teacher   | Two      |
+    And the following "role assigns" exist:
+      | user     | role          | contextlevel | reference |
+      | creator1 | coursecreator | Category     | ON        |
+    And the following "course enrolments" exist:
+      | user     | course | role    |
+      | teacher2 | C1     | teacher |
+    When I log in as "creator1"
+    And I open the new course page of category "ON"
+    And I expand all fieldsets
+    Then I should not see "Turn off Shula AI for this course"
+    And I log in as "teacher2"
+    And the course editing page of "C1" refuses me with "Sorry, but you do not currently have permissions to do that (Update course settings)"

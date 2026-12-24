@@ -60,12 +60,22 @@ if ($signature !== '') {
 
 // An LTI launch.
 $courseid = optional_param('context_id', 0, PARAM_INT);
+$issuer = (string)$CFG->wwwroot;
+$institutionid = (string)get_config('local_shula', 'shula_institution_id');
 $PAGE->set_context(context_system::instance());
 $PAGE->set_url('/local/shula/tests/behat/fixtures/backend_stub.php');
 echo html_writer::start_tag('html') . html_writer::start_tag('body');
-if ($store->state($courseid) === 'disabled') {
+if ($store->state($courseid, $issuer, $institutionid) === 'disabled') {
     echo html_writer::tag('p', 'Shula AI is turned off for this course. Please contact your administrator.');
 } else {
     echo html_writer::tag('p', 'Shula AI is ready for course ' . $courseid . '.');
+    $activities = $store->available_activities($courseid, $issuer, $institutionid);
+    if ($activities) {
+        $items = '';
+        foreach ($activities as $name) {
+            $items .= html_writer::tag('li', s($name));
+        }
+        echo html_writer::tag('ul', $items);
+    }
 }
 echo html_writer::end_tag('body') . html_writer::end_tag('html');
