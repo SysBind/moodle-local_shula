@@ -19,7 +19,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -159,6 +159,55 @@ final class client_test extends advanced_testcase {
 
         $this->assertInstanceOf(\moodle_exception::class, $result);
         $this->assertSame('webhook_transport_failed', $result->errorcode);
+    }
+
+    /**
+     * When no HTTP response arrives and cURL gives no error text, the
+     * exception carries the fallback detail instead of an empty string.
+     *
+     * @return void
+     */
+    public function test_send_falls_back_to_no_error_detail_when_curl_error_is_blank(): void {
+        $this->resetAfterTest();
+        $this->configure_webhook();
+
+        foreach (['', '   '] as $error) {
+            $result = $this->send_through($this->stub_curl(0, 0, $error));
+
+            $this->assertInstanceOf(\moodle_exception::class, $result);
+            $this->assertSame('webhook_transport_failed', $result->errorcode);
+            $this->assertSame('no error detail', $result->a);
+        }
+    }
+
+    /**
+     * With developer debugging off, send() traces a short dispatch line
+     * instead of dumping the full pretty-printed payload.
+     *
+     * @return void
+     */
+    public function test_send_traces_short_dispatch_message_without_developer_debugging(): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+        $this->configure_webhook();
+
+        $previous = $CFG->debug;
+        set_debugging(DEBUG_NONE);
+        ob_start();
+        try {
+            $result = \local_shula\service\client::send(['event_type' => 'test'], $this->stub_curl(200));
+            $output = ob_get_clean();
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            throw $e;
+        } finally {
+            set_debugging($previous);
+        }
+
+        $this->assertTrue($result);
+        $this->assertStringContainsString("Shula Webhook: Dispatching 'test' event to Shula at ", $output);
+        $this->assertStringNotContainsString('[SHULA]', $output);
     }
 
     /**

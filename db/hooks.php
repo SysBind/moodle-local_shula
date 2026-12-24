@@ -17,11 +17,11 @@
 /**
  * Hook callback registration for the local_shula plugin.
  *
- * One hook: the course deletion notice. The plugin renders nothing on
- * Moodle's pages.
+ * The course deletion notice, and the "Shula AI" section of the course
+ * settings form.
  *
  * @package    local_shula
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -33,6 +33,26 @@ $callbacks = [
         // carry the course as it was.
         'hook'     => \core_course\hook\before_course_deleted::class,
         'callback' => '\local_shula\hook\course_deletion::before_course_deleted',
+        'priority' => 0,
+    ],
+    [
+        'hook'     => \core_course\hook\after_form_definition::class,
+        'callback' => '\local_shula\hook\course_form::after_form_definition',
+        'priority' => 0,
+    ],
+    [
+        'hook'     => \core_course\hook\after_form_definition_after_data::class,
+        'callback' => '\local_shula\hook\course_form::after_form_definition_after_data',
+        'priority' => 0,
+    ],
+    [
+        'hook'     => \core_course\hook\after_form_validation::class,
+        'callback' => '\local_shula\hook\course_form::after_form_validation',
+        'priority' => 0,
+    ],
+    [
+        'hook'     => \core_course\hook\after_form_submission::class,
+        'callback' => '\local_shula\hook\course_form::after_form_submission',
         'priority' => 0,
     ],
 ];

@@ -18,7 +18,7 @@
  * Detection of courses that host the Shula LTI tool.
  *
  * @package    local_shula
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

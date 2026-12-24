@@ -26,7 +26,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2024 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -40,6 +40,7 @@ use local_shula\service\managed_module;
  * Class managed_module_test
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\managed_module::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\payload_builder::class)]
 #[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class managed_module_test extends advanced_testcase {
@@ -54,6 +55,9 @@ final class managed_module_test extends advanced_testcase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
         // Moodle defers non-internal event observers until the surrounding
         // database transaction commits, and PHPUnit wraps each test in one --
         // so without this the observers under test never run and every
@@ -96,7 +100,7 @@ final class managed_module_test extends advanced_testcase {
      */
     public function test_the_prefix_is_the_one_published_modules_carry(): void {
         $this->assertTrue(managed_module::is_managed_idnumber('shula:94911e00-adcf-4f79-9ab1-5a3583346606:gate'));
-        foreach (['shula-1:gate', 'Shula:1:gate', 'myshula:1', '', null] as $idnumber) {
+        foreach (['shula-1:gate', 'Shula:1:gate', 'myshula:1', '', null, 123] as $idnumber) {
             $this->assertFalse(managed_module::is_managed_idnumber($idnumber), var_export($idnumber, true));
         }
     }
@@ -150,7 +154,7 @@ final class managed_module_test extends advanced_testcase {
         set_coursemodule_visible($page->cmid, 0);
         $this->assertSame(0, $this->pending('\\local_shula\\task\\send_webhook'));
 
-        course_delete_module($page->cmid);
+        \core_courseformat\formatactions::cm($this->course->id)->delete($page->cmid);
         $this->assertSame(0, $this->pending('\\local_shula\\task\\send_webhook'));
     }
 

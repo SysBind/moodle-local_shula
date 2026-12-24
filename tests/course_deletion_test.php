@@ -23,7 +23,7 @@
  *
  * @package    local_shula
  * @category   test
- * @copyright  2026 Shula AI
+ * @copyright  2026 Michael Levinov <michael@sysbind.co.il>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -52,6 +52,9 @@ final class course_deletion_test extends advanced_testcase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
+        // Shula AI is off by default: these tests run in a category where it is on.
+        set_config('category_state_' . \core_course_category::get_default()->id, 1, 'local_shula');
+        \local_shula\service\category_state::reset_caches();
     }
 
     /**
@@ -120,7 +123,7 @@ final class course_deletion_test extends advanced_testcase {
      *
      * Moodle runs hook callbacks without a try/catch, so an exception escaping
      * one would leave the course half deleted. Here the snapshot cannot be
-     * built -- the record lacks its summary, and PHPUnit turns the warning into
+     * built -- the record lacks its summary, and the test turns the warning into
      * an exception -- and the course must still be deleted, with nothing queued
      * and the failure reported.
      *
@@ -138,7 +141,14 @@ final class course_deletion_test extends advanced_testcase {
         unset($record->summary);
         $DB->delete_records('task_adhoc');
 
-        $this->delete_quietly($record);
+        set_error_handler(function (int $errno, string $errstr, string $errfile, int $errline): bool {
+            throw new \ErrorException($errstr, 0, $errno, $errfile, $errline);
+        }, E_WARNING);
+        try {
+            $this->delete_quietly($record);
+        } finally {
+            restore_error_handler();
+        }
 
         $messages = array_map(fn($debugging) => $debugging->message, $this->getDebuggingMessages());
         $this->resetDebugging();
@@ -169,6 +179,88 @@ final class course_deletion_test extends advanced_testcase {
         course_registry::forget((int)$course->id);
 
         $this->assertFalse(course_registry::is_known((int)$course->id));
+    }
+
+    /**
+     * Non-positive course ids are ignored and never written to the registry.
+     *
+     * @return void
+     */
+    public function test_the_registry_ignores_non_positive_course_ids(): void {
+        global $DB;
+
+        course_registry::remember(0);
+        course_registry::remember(-1);
+
+        $this->assertSame(0, $DB->count_records(course_registry::TABLE));
+    }
+
+    /**
+     * A write exception caused by a concurrent insert for the same course is
+     * swallowed once the re-check confirms the row exists.
+     *
+     * @return void
+     */
+    public function test_remember_swallows_write_exception_when_concurrent_insert_wins(): void {
+        global $DB;
+
+        $mockdb = $this->createMock(\moodle_database::class);
+        $mockdb->expects($this->exactly(2))
+            ->method('record_exists')
+            ->with(course_registry::TABLE, ['courseid' => 42])
+            ->willReturnOnConsecutiveCalls(false, true);
+        $mockdb->expects($this->once())
+            ->method('insert_record')
+            ->with(
+                course_registry::TABLE,
+                $this->callback(fn($record): bool => (int)$record->courseid === 42)
+            )
+            ->willThrowException(new \dml_write_exception('duplicate key'));
+
+        $realdb = $DB;
+        $DB = $mockdb;
+        try {
+            course_registry::remember(42);
+        } finally {
+            $DB = $realdb;
+        }
+    }
+
+    /**
+     * A write exception that leaves the course absent from the registry is a
+     * real failure and must be rethrown unchanged.
+     *
+     * @return void
+     */
+    public function test_remember_rethrows_write_exception_when_course_is_still_absent(): void {
+        global $DB;
+
+        $expected = new \dml_write_exception('disk full');
+        $mockdb = $this->createMock(\moodle_database::class);
+        $mockdb->expects($this->exactly(2))
+            ->method('record_exists')
+            ->with(course_registry::TABLE, ['courseid' => 42])
+            ->willReturnOnConsecutiveCalls(false, false);
+        $mockdb->expects($this->once())
+            ->method('insert_record')
+            ->with(
+                course_registry::TABLE,
+                $this->callback(fn($record): bool => (int)$record->courseid === 42)
+            )
+            ->willThrowException($expected);
+
+        $caught = null;
+        $realdb = $DB;
+        $DB = $mockdb;
+        try {
+            course_registry::remember(42);
+        } catch (\dml_write_exception $e) {
+            $caught = $e;
+        } finally {
+            $DB = $realdb;
+        }
+
+        $this->assertSame($expected, $caught);
     }
 
     /**
