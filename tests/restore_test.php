@@ -412,7 +412,6 @@ final class restore_test extends advanced_testcase {
      */
     private function is_shula_active(int $courseid): bool {
         $method = new \ReflectionMethod(observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
         return $method->invoke(null, $courseid);
     }
 

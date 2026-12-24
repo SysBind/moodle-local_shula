@@ -32,6 +32,7 @@ namespace local_shula\privacy;
 
 use core_privacy\local\metadata\collection;
 use core_privacy\local\metadata\types\external_location;
+use core_privacy\local\request\approved_contextlist;
 use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\core_userlist_provider;
 use core_privacy\local\request\userlist;
@@ -204,6 +205,19 @@ final class provider_test extends provider_testcase {
         [$course, $context, $student] = $this->known_course_restricted_to_a_student();
 
         provider::delete_data_for_users(new approved_userlist($context, 'local_shula', [(int)$student->id]));
+
+        $this->assert_course_rows_kept((int)$course->id);
+    }
+
+    /**
+     * Deleting one user's data keeps the plugin's course rows too.
+     *
+     * @return void
+     */
+    public function test_delete_data_for_user_keeps_the_course_rows(): void {
+        [$course, $context, $student] = $this->known_course_restricted_to_a_student();
+
+        provider::delete_data_for_user(new approved_contextlist($student, 'local_shula', [$context->id]));
 
         $this->assert_course_rows_kept((int)$course->id);
     }

@@ -61,7 +61,6 @@ final class observer_test extends advanced_testcase {
         set_config('shula_lti_identifier', 'shula', 'local_shula');
 
         $method = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
 
         // The first call reads the database, the second the cache.
         $result1 = $method->invoke(null, $course->id);
@@ -93,7 +92,6 @@ final class observer_test extends advanced_testcase {
         ]);
 
         $method = new ReflectionMethod(\local_shula\observer::class, 'is_shula_active_in_course');
-        $method->setAccessible(true);
 
         foreach (['%', 'https://shula-ai.com', 'shula-ai.com/lti'] as $stored) {
             set_config('shula_lti_identifier', $stored, 'local_shula');

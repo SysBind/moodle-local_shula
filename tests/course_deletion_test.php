@@ -182,6 +182,88 @@ final class course_deletion_test extends advanced_testcase {
     }
 
     /**
+     * Non-positive course ids are ignored and never written to the registry.
+     *
+     * @return void
+     */
+    public function test_the_registry_ignores_non_positive_course_ids(): void {
+        global $DB;
+
+        course_registry::remember(0);
+        course_registry::remember(-1);
+
+        $this->assertSame(0, $DB->count_records(course_registry::TABLE));
+    }
+
+    /**
+     * A write exception caused by a concurrent insert for the same course is
+     * swallowed once the re-check confirms the row exists.
+     *
+     * @return void
+     */
+    public function test_remember_swallows_write_exception_when_concurrent_insert_wins(): void {
+        global $DB;
+
+        $mockdb = $this->createMock(\moodle_database::class);
+        $mockdb->expects($this->exactly(2))
+            ->method('record_exists')
+            ->with(course_registry::TABLE, ['courseid' => 42])
+            ->willReturnOnConsecutiveCalls(false, true);
+        $mockdb->expects($this->once())
+            ->method('insert_record')
+            ->with(
+                course_registry::TABLE,
+                $this->callback(fn($record): bool => (int)$record->courseid === 42)
+            )
+            ->willThrowException(new \dml_write_exception('duplicate key'));
+
+        $realdb = $DB;
+        $DB = $mockdb;
+        try {
+            course_registry::remember(42);
+        } finally {
+            $DB = $realdb;
+        }
+    }
+
+    /**
+     * A write exception that leaves the course absent from the registry is a
+     * real failure and must be rethrown unchanged.
+     *
+     * @return void
+     */
+    public function test_remember_rethrows_write_exception_when_course_is_still_absent(): void {
+        global $DB;
+
+        $expected = new \dml_write_exception('disk full');
+        $mockdb = $this->createMock(\moodle_database::class);
+        $mockdb->expects($this->exactly(2))
+            ->method('record_exists')
+            ->with(course_registry::TABLE, ['courseid' => 42])
+            ->willReturnOnConsecutiveCalls(false, false);
+        $mockdb->expects($this->once())
+            ->method('insert_record')
+            ->with(
+                course_registry::TABLE,
+                $this->callback(fn($record): bool => (int)$record->courseid === 42)
+            )
+            ->willThrowException($expected);
+
+        $caught = null;
+        $realdb = $DB;
+        $DB = $mockdb;
+        try {
+            course_registry::remember(42);
+        } catch (\dml_write_exception $e) {
+            $caught = $e;
+        } finally {
+            $DB = $realdb;
+        }
+
+        $this->assertSame($expected, $caught);
+    }
+
+    /**
      * Deletes a course through core, with its output captured.
      *
      * @param \stdClass $course The course record handed to delete_course().

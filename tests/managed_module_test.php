@@ -40,6 +40,7 @@ use local_shula\service\managed_module;
  * Class managed_module_test
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\observer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\managed_module::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_shula\service\payload_builder::class)]
 #[\PHPUnit\Framework\Attributes\Group('local_shula')]
 final class managed_module_test extends advanced_testcase {
@@ -99,7 +100,7 @@ final class managed_module_test extends advanced_testcase {
      */
     public function test_the_prefix_is_the_one_published_modules_carry(): void {
         $this->assertTrue(managed_module::is_managed_idnumber('shula:94911e00-adcf-4f79-9ab1-5a3583346606:gate'));
-        foreach (['shula-1:gate', 'Shula:1:gate', 'myshula:1', '', null] as $idnumber) {
+        foreach (['shula-1:gate', 'Shula:1:gate', 'myshula:1', '', null, 123] as $idnumber) {
             $this->assertFalse(managed_module::is_managed_idnumber($idnumber), var_export($idnumber, true));
         }
     }

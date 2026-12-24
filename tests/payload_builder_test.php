@@ -99,7 +99,6 @@ final class payload_builder_test extends advanced_testcase {
         $json = '{"op":"&","c":[{"type": "date", "d":">=", "t":1700000000}]}';
 
         $method = new \ReflectionMethod(\local_shula\service\payload_builder::class, 'extract_unlock_date');
-        $method->setAccessible(true);
         $result = $method->invoke(null, $json);
 
         $this->assertSame(1700000000, $result);
@@ -112,7 +111,6 @@ final class payload_builder_test extends advanced_testcase {
      */
     public function test_extract_unlock_date_returns_null_on_invalid_json(): void {
         $method = new \ReflectionMethod(\local_shula\service\payload_builder::class, 'extract_unlock_date');
-        $method->setAccessible(true);
         $result = $method->invoke(null, 'not json');
 
         $this->assertNull($result);
